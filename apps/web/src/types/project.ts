@@ -70,6 +70,28 @@ export interface ProjectListFilters {
   q?: string;
 }
 
+export interface ProjectMemberSummary {
+  activeTotal: number;
+  byRole: { MANAGER: number; CONTRIBUTOR: number; VIEWER: number };
+  removedTotal: number;
+}
+
+export interface ProjectTaskSummary {
+  available: boolean;
+  total: number;
+  byStatus: Record<string, number>;
+  overdue: number;
+  dueSoon: number;
+}
+
+export interface ProjectOverview {
+  project: ProjectSummary;
+  access: ProjectAccess;
+  memberSummary: ProjectMemberSummary;
+  taskSummary: ProjectTaskSummary;
+  lastUpdatedAt: string;
+}
+
 export interface CreateProjectInput {
   key: string;
   name: string;

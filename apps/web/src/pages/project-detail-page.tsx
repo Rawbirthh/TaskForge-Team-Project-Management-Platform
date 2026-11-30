@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { useSelectedWorkspace } from '@/features/workspaces/selected-workspace-context';
 import {
   archiveProject,
-  getProject,
+  getProjectOverview,
   restoreProject,
   updateProject,
 } from '@/features/projects/project-api';
@@ -44,14 +44,15 @@ export function ProjectDetailPage() {
     }
   }, [routeWorkspaceId, selectedWorkspaceId, setSelectedWorkspaceId]);
 
-  const projectQuery = useQuery({
-    queryKey: ['project', workspaceId, projectId],
-    queryFn: () => getProject(workspaceId!, projectId!),
+  const overviewQuery = useQuery({
+    queryKey: ['project-overview', workspaceId, projectId],
+    queryFn: () => getProjectOverview(workspaceId!, projectId!),
     enabled: Boolean(workspaceId && projectId),
   });
 
   async function invalidateProject() {
     await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['project-overview', workspaceId, projectId] }),
       queryClient.invalidateQueries({ queryKey: ['project', workspaceId, projectId] }),
       queryClient.invalidateQueries({ queryKey: ['projects', workspaceId] }),
     ]);
@@ -93,22 +94,25 @@ export function ProjectDetailPage() {
     );
   }
 
-  if (projectQuery.isLoading) {
+  if (overviewQuery.isLoading) {
     return <LoadingState label="Loading project…" />;
   }
 
-  if (projectQuery.isError || !projectQuery.data) {
+  if (overviewQuery.isError || !overviewQuery.data) {
     return (
       <ErrorState
         title="Project not found"
         description="This project may be unavailable or you may not have access."
-        onRetry={() => void projectQuery.refetch()}
+        onRetry={() => void overviewQuery.refetch()}
       />
     );
   }
 
-  const project = projectQuery.data.project;
-  const access = projectQuery.data.access;
+  const overview = overviewQuery.data.overview;
+  const project = overview.project;
+  const access = overview.access;
+  const memberSummary = overview.memberSummary;
+  const taskSummary = overview.taskSummary;
   const canManage = access.canManageProject;
   const canManageMembers = access.canManageMembers;
   const isArchived = project.status === 'ARCHIVED';
@@ -240,6 +244,69 @@ export function ProjectDetailPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Members</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <p>{memberSummary.activeTotal} active members</p>
+          <ul className="list-disc pl-5 text-muted">
+            <li>Managers: {memberSummary.byRole.MANAGER}</li>
+            <li>Contributors: {memberSummary.byRole.CONTRIBUTOR}</li>
+            <li>Viewers: {memberSummary.byRole.VIEWER}</li>
+          </ul>
+          {memberSummary.removedTotal > 0 ? (
+            <p className="text-muted">{memberSummary.removedTotal} removed</p>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Tasks</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          {taskSummary.available ? (
+            <p>{taskSummary.total} tasks tracked</p>
+          ) : (
+            <p className="text-muted">Tasks are not available yet.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Project navigation</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" disabled aria-disabled="true">
+            Board (coming soon)
+          </Button>
+          <Button variant="secondary" size="sm" disabled aria-disabled="true">
+            Task list (coming soon)
+          </Button>
+          <Button variant="secondary" size="sm" disabled aria-disabled="true">
+            Activity (coming soon)
+          </Button>
+          <Button variant="secondary" size="sm" disabled aria-disabled="true">
+            Settings (coming soon)
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Next steps</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm text-muted">
+          <ul className="list-disc pl-5">
+            {canManageMembers ? <li>Add project members using the panel below.</li> : null}
+            {canManage ? <li>Refine project details, lifecycle, and dates.</li> : null}
+            <li>Task board, task list, and activity feed will be available in later updates.</li>
+          </ul>
+        </CardContent>
+      </Card>
 
       <ProjectMembersPanel
         workspaceId={workspaceId}

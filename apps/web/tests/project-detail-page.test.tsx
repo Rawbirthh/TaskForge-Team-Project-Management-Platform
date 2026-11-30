@@ -6,7 +6,7 @@ import { ProjectDetailPage } from '@/pages/project-detail-page';
 import { SelectedWorkspaceProvider } from '@/features/workspaces/selected-workspace-context';
 import {
   archiveProject,
-  getProject,
+  getProjectOverview,
   restoreProject,
   updateProject,
 } from '@/features/projects/project-api';
@@ -15,7 +15,7 @@ import { ApiError } from '@/lib/api-client';
 import type { ProjectSummary } from '@/types/project';
 
 vi.mock('@/features/projects/project-api', () => ({
-  getProject: vi.fn(),
+  getProjectOverview: vi.fn(),
   updateProject: vi.fn(),
   archiveProject: vi.fn(),
   restoreProject: vi.fn(),
@@ -29,7 +29,7 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-const getProjectMock = vi.mocked(getProject);
+const getProjectOverviewMock = vi.mocked(getProjectOverview);
 const updateProjectMock = vi.mocked(updateProject);
 const archiveProjectMock = vi.mocked(archiveProject);
 const restoreProjectMock = vi.mocked(restoreProject);
@@ -85,14 +85,29 @@ beforeEach(() => {
     },
     membership: { id: 'm1', role: 'OWNER', status: 'ACTIVE' },
   });
-  getProjectMock.mockResolvedValue({
-    project: project(),
-    access: {
-      workspaceRole: 'OWNER',
-      projectRole: 'MANAGER',
-      canRead: true,
-      canManageProject: true,
-      canManageMembers: true,
+  getProjectOverviewMock.mockResolvedValue({
+    overview: {
+      project: project(),
+      access: {
+        workspaceRole: 'OWNER',
+        projectRole: 'MANAGER',
+        canRead: true,
+        canManageProject: true,
+        canManageMembers: true,
+      },
+      memberSummary: {
+        activeTotal: 1,
+        byRole: { MANAGER: 1, CONTRIBUTOR: 0, VIEWER: 0 },
+        removedTotal: 0,
+      },
+      taskSummary: {
+        available: false,
+        total: 0,
+        byStatus: {},
+        overdue: 0,
+        dueSoon: 0,
+      },
+      lastUpdatedAt: '2026-01-02T00:00:00.000Z',
     },
   });
   updateProjectMock.mockResolvedValue({
@@ -146,14 +161,29 @@ describe('project detail page', () => {
       },
       membership: { id: 'm2', role: 'MEMBER', status: 'ACTIVE' },
     });
-    getProjectMock.mockResolvedValue({
-      project: project(),
-      access: {
-        workspaceRole: 'MEMBER',
-        projectRole: null,
-        canRead: true,
-        canManageProject: false,
-        canManageMembers: false,
+    getProjectOverviewMock.mockResolvedValue({
+      overview: {
+        project: project(),
+        access: {
+          workspaceRole: 'MEMBER',
+          projectRole: null,
+          canRead: true,
+          canManageProject: false,
+          canManageMembers: false,
+        },
+        memberSummary: {
+          activeTotal: 1,
+          byRole: { MANAGER: 1, CONTRIBUTOR: 0, VIEWER: 0 },
+          removedTotal: 0,
+        },
+        taskSummary: {
+          available: false,
+          total: 0,
+          byStatus: {},
+          overdue: 0,
+          dueSoon: 0,
+        },
+        lastUpdatedAt: '2026-01-02T00:00:00.000Z',
       },
     });
 
@@ -169,14 +199,29 @@ describe('project detail page', () => {
     await screen.findByRole('button', { name: 'Archive' });
 
     // The next getProject call is the post-mutation refetch triggered by invalidation.
-    getProjectMock.mockResolvedValueOnce({
-      project: project({ status: 'ARCHIVED', archivedAt: '2026-01-03T00:00:00.000Z' }),
-      access: {
-        workspaceRole: 'OWNER',
-        projectRole: 'MANAGER',
-        canRead: true,
-        canManageProject: true,
-        canManageMembers: true,
+    getProjectOverviewMock.mockResolvedValueOnce({
+      overview: {
+        project: project({ status: 'ARCHIVED', archivedAt: '2026-01-03T00:00:00.000Z' }),
+        access: {
+          workspaceRole: 'OWNER',
+          projectRole: 'MANAGER',
+          canRead: true,
+          canManageProject: true,
+          canManageMembers: true,
+        },
+        memberSummary: {
+          activeTotal: 1,
+          byRole: { MANAGER: 1, CONTRIBUTOR: 0, VIEWER: 0 },
+          removedTotal: 0,
+        },
+        taskSummary: {
+          available: false,
+          total: 0,
+          byStatus: {},
+          overdue: 0,
+          dueSoon: 0,
+        },
+        lastUpdatedAt: '2026-01-02T00:00:00.000Z',
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }));

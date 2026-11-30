@@ -3,6 +3,7 @@ import {
   archiveProject,
   createProject,
   getProject,
+  getProjectOverview,
   listProjects,
   restoreProject,
   updateProject,
@@ -106,6 +107,19 @@ export const projectController = {
         const params = getValidated<ReturnType<typeof projectIdParamSchema.parse>>(req, 'params');
         const result = await restoreProject(params.workspaceId, userId, params.projectId);
         res.status(200).json({ data: { project: result.project, access: result.access } });
+      } catch (error) {
+        next(error);
+      }
+    },
+  ],
+  overview: [
+    validate({ params: projectIdParamSchema }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const userId = requireRequestAuth(req);
+        const params = getValidated<ReturnType<typeof projectIdParamSchema.parse>>(req, 'params');
+        const result = await getProjectOverview(params.workspaceId, userId, params.projectId);
+        res.status(200).json({ data: result });
       } catch (error) {
         next(error);
       }

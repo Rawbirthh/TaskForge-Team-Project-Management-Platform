@@ -4,6 +4,7 @@ import type {
   ProjectAccess,
   ProjectListFilters,
   ProjectListResponse,
+  ProjectOverview,
   ProjectSummary,
   UpdateProjectInput,
 } from '@/types/project';
@@ -74,5 +75,14 @@ export function restoreProject(
   return apiRequest<{ project: ProjectSummary; access: ProjectAccess }>(
     `/workspaces/${workspaceId}/projects/${projectId}/restore`,
     { method: 'POST' },
+  );
+}
+
+export function getProjectOverview(
+  workspaceId: string,
+  projectId: string,
+): Promise<{ overview: ProjectOverview }> {
+  return apiRequest<{ overview: ProjectOverview }>(
+    `/workspaces/${workspaceId}/projects/${projectId}/overview`,
   );
 }

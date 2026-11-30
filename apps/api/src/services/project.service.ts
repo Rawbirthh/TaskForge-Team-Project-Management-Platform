@@ -85,6 +85,36 @@ export interface ProjectWithAccess {
   access: ProjectAccessDto;
 }
 
+export interface ProjectMemberSummaryDto {
+  activeTotal: number;
+  byRole: {
+    MANAGER: number;
+    CONTRIBUTOR: number;
+    VIEWER: number;
+  };
+  removedTotal: number;
+}
+
+export interface ProjectTaskSummaryDto {
+  available: boolean;
+  total: number;
+  byStatus: Record<string, number>;
+  overdue: number;
+  dueSoon: number;
+}
+
+export interface ProjectOverviewDto {
+  project: ProjectDto;
+  access: ProjectAccessDto;
+  memberSummary: ProjectMemberSummaryDto;
+  taskSummary: ProjectTaskSummaryDto;
+  lastUpdatedAt: Date;
+}
+
+export interface ProjectOverviewResult {
+  overview: ProjectOverviewDto;
+}
+
 function pad(value: number): string {
   return String(value).padStart(2, '0');
 }
@@ -563,4 +593,99 @@ export async function restoreProject(
     ),
   };
   return { project: toProjectDto(updated), access };
+}
+export async function getProjectOverview(
+  workspaceId: string,
+  actorUserId: string,
+  projectId: string,
+): Promise<ProjectOverviewResult> {
+  const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
+  const project = await getProjectRow(workspaceId, projectId);
+
+  const membershipRow = await prisma.projectMembership.findUnique({
+    where: { projectId_userId: { projectId, userId: actorUserId } },
+  });
+  const isCreatorWithoutRow = !membershipRow && project.createdByUserId === actorUserId;
+  const hasActiveMembership =
+    (!!membershipRow && membershipRow.status === 'ACTIVE') || isCreatorWithoutRow;
+  const projectRole: ProjectRole | null =
+    membershipRow?.status === 'ACTIVE'
+      ? membershipRow.role
+      : isCreatorWithoutRow
+        ? 'MANAGER'
+        : null;
+
+  if (
+    !canReadProjectAccess(
+      workspaceMembership.role,
+      project.visibility,
+      hasActiveMembership,
+      isCreatorWithoutRow,
+    )
+  ) {
+    throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
+  }
+
+  const [activeGroups, removedTotal] = await Promise.all([
+    prisma.projectMembership.groupBy({
+      by: ['role'],
+      where: { projectId, status: 'ACTIVE' },
+      _count: { _all: true },
+    }),
+    prisma.projectMembership.count({
+      where: { projectId, status: 'REMOVED' },
+    }),
+  ]);
+
+  const byRole: ProjectMemberSummaryDto['byRole'] = {
+    MANAGER: 0,
+    CONTRIBUTOR: 0,
+    VIEWER: 0,
+  };
+  let activeTotal = 0;
+  for (const group of activeGroups) {
+    const count = group._count._all;
+    byRole[group.role] = count;
+    activeTotal += count;
+  }
+
+  const memberSummary: ProjectMemberSummaryDto = {
+    activeTotal,
+    byRole,
+    removedTotal,
+  };
+
+  const taskSummary: ProjectTaskSummaryDto = {
+    available: false,
+    total: 0,
+    byStatus: {},
+    overdue: 0,
+    dueSoon: 0,
+  };
+
+  const access: ProjectAccessDto = {
+    workspaceRole: workspaceMembership.role,
+    projectRole,
+    canRead: true,
+    canManageProject: canManageProjectAccess(
+      workspaceMembership.role,
+      projectRole,
+      isCreatorWithoutRow,
+    ),
+    canManageMembers: canManageProjectMembersAccess(
+      workspaceMembership.role,
+      projectRole,
+      isCreatorWithoutRow,
+    ),
+  };
+
+  const overview: ProjectOverviewDto = {
+    project: toProjectDto(project),
+    access,
+    memberSummary,
+    taskSummary,
+    lastUpdatedAt: project.updatedAt,
+  };
+
+  return { overview };
 }
