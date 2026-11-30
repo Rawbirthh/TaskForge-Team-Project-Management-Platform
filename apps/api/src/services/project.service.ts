@@ -1,12 +1,13 @@
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import { Prisma, type ProjectStatus, type ProjectVisibility } from '../generated/prisma/client.js';
-import { getActiveMembership, type ActiveMembership } from './membership.service.js';
+import { getActiveMembership } from './membership.service.js';
 import {
-  canArchiveProject,
   canManageProject,
-  canReadProject,
-  canRestoreProject,
+  canManageProjectAccess,
+  canManageProjectMembersAccess,
+  canReadProjectAccess,
+  type ProjectRole,
 } from '../policies/workspace.policy.js';
 import type {
   CreateProjectInput,
@@ -69,6 +70,19 @@ export interface ProjectListResult {
   page: number;
   limit: number;
   total: number;
+}
+
+export interface ProjectAccessDto {
+  workspaceRole: 'OWNER' | 'ADMIN' | 'MEMBER' | 'GUEST';
+  projectRole: ProjectRole | null;
+  canRead: boolean;
+  canManageProject: boolean;
+  canManageMembers: boolean;
+}
+
+export interface ProjectWithAccess {
+  project: ProjectDto;
+  access: ProjectAccessDto;
 }
 
 function pad(value: number): string {
@@ -139,18 +153,7 @@ function translateKnownError(error: unknown): never {
   throw error;
 }
 
-async function assertProjectManager(
-  workspaceId: string,
-  actorUserId: string,
-): Promise<ActiveMembership> {
-  const membership = await getActiveMembership(workspaceId, actorUserId);
-  if (!canManageProject(membership.role)) {
-    throw new AppError(403, 'FORBIDDEN', 'Forbidden');
-  }
-  return membership;
-}
-
-async function getProjectRow(workspaceId: string, projectId: string): Promise<ProjectRow> {
+export async function getProjectRow(workspaceId: string, projectId: string): Promise<ProjectRow> {
   const project = await prisma.project.findFirst({
     where: { id: projectId, workspaceId },
     select: projectSelect,
@@ -181,8 +184,11 @@ export async function createProject(
   workspaceId: string,
   actorUserId: string,
   input: CreateProjectInput,
-): Promise<ProjectDto> {
-  await assertProjectManager(workspaceId, actorUserId);
+): Promise<ProjectWithAccess> {
+  const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
+  if (!canManageProject(workspaceMembership.role)) {
+    throw new AppError(403, 'FORBIDDEN', 'Forbidden');
+  }
 
   const data: Prisma.ProjectUncheckedCreateInput = {
     workspaceId,
@@ -196,12 +202,32 @@ export async function createProject(
     createdByUserId: actorUserId,
   };
 
+  let project: ProjectRow;
   try {
-    const project = await prisma.project.create({ data, select: projectSelect });
-    return toProjectDto(project);
+    project = await prisma.$transaction(async (tx) => {
+      const created = await tx.project.create({ data, select: projectSelect });
+      await tx.projectMembership.create({
+        data: {
+          projectId: created.id,
+          userId: actorUserId,
+          role: 'MANAGER',
+          status: 'ACTIVE',
+        },
+      });
+      return created;
+    });
   } catch (error) {
     translateKnownError(error);
   }
+
+  const access: ProjectAccessDto = {
+    workspaceRole: workspaceMembership.role,
+    projectRole: 'MANAGER',
+    canRead: true,
+    canManageProject: true,
+    canManageMembers: true,
+  };
+  return { project: toProjectDto(project), access };
 }
 
 export async function listProjects(
@@ -209,7 +235,7 @@ export async function listProjects(
   actorUserId: string,
   query: ProjectListQueryInput,
 ): Promise<ProjectListResult> {
-  const membership = await getActiveMembership(workspaceId, actorUserId);
+  const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
 
   const where: Prisma.ProjectWhereInput = { workspaceId };
   if (query.status !== undefined) where.status = query.status;
@@ -217,10 +243,31 @@ export async function listProjects(
   if (query.q !== undefined) {
     where.OR = [{ name: { contains: query.q } }, { key: { contains: query.q } }];
   }
-  if (!canManageProject(membership.role)) {
-    // Members/guests see workspace-visible projects and private projects they created.
-    where.AND = [{ OR: [{ visibility: 'WORKSPACE' }, { createdByUserId: actorUserId }] }];
+
+  if (workspaceMembership.role === 'GUEST') {
+    const memberships = await prisma.projectMembership.findMany({
+      where: { userId: actorUserId, status: 'ACTIVE', project: { workspaceId } },
+      select: { projectId: true },
+    });
+    const ids = memberships.map((m) => m.projectId);
+    where.id = { in: ids.length > 0 ? ids : ['__none__'] };
+  } else if (workspaceMembership.role === 'MEMBER') {
+    const memberships = await prisma.projectMembership.findMany({
+      where: { userId: actorUserId, status: 'ACTIVE', project: { workspaceId } },
+      select: { projectId: true },
+    });
+    const ids = memberships.map((m) => m.projectId);
+    const accessOr: Prisma.ProjectWhereInput[] = [{ visibility: 'WORKSPACE' }];
+    if (ids.length > 0) accessOr.push({ id: { in: ids } });
+    accessOr.push({
+      AND: [
+        { createdByUserId: actorUserId },
+        { projectMemberships: { none: { userId: actorUserId, status: 'REMOVED' } } },
+      ],
+    });
+    where.AND = [{ OR: accessOr }];
   }
+  // OWNER/ADMIN: no visibility restriction.
 
   const [rows, total] = await Promise.all([
     prisma.project.findMany({
@@ -245,13 +292,50 @@ export async function getProject(
   workspaceId: string,
   actorUserId: string,
   projectId: string,
-): Promise<ProjectDto> {
-  const membership = await getActiveMembership(workspaceId, actorUserId);
+): Promise<ProjectWithAccess> {
+  const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
   const project = await getProjectRow(workspaceId, projectId);
-  if (!canReadProject(membership.role, project, actorUserId)) {
+
+  const membershipRow = await prisma.projectMembership.findUnique({
+    where: { projectId_userId: { projectId, userId: actorUserId } },
+  });
+  const isCreatorWithoutRow = !membershipRow && project.createdByUserId === actorUserId;
+  const hasActiveMembership =
+    (!!membershipRow && membershipRow.status === 'ACTIVE') || isCreatorWithoutRow;
+  const projectRole: ProjectRole | null =
+    membershipRow?.status === 'ACTIVE'
+      ? membershipRow.role
+      : isCreatorWithoutRow
+        ? 'MANAGER'
+        : null;
+
+  if (
+    !canReadProjectAccess(
+      workspaceMembership.role,
+      project.visibility,
+      hasActiveMembership,
+      isCreatorWithoutRow,
+    )
+  ) {
     throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
   }
-  return toProjectDto(project);
+
+  const access: ProjectAccessDto = {
+    workspaceRole: workspaceMembership.role,
+    projectRole,
+    canRead: true,
+    canManageProject: canManageProjectAccess(
+      workspaceMembership.role,
+      projectRole,
+      isCreatorWithoutRow,
+    ),
+    canManageMembers: canManageProjectMembersAccess(
+      workspaceMembership.role,
+      projectRole,
+      isCreatorWithoutRow,
+    ),
+  };
+  return { project: toProjectDto(project), access };
 }
 
 export async function updateProject(
@@ -259,9 +343,37 @@ export async function updateProject(
   actorUserId: string,
   projectId: string,
   input: UpdateProjectInput,
-): Promise<ProjectDto> {
-  await assertProjectManager(workspaceId, actorUserId);
+): Promise<ProjectWithAccess> {
+  const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
   const current = await getProjectRow(workspaceId, projectId);
+
+  const membershipRow = await prisma.projectMembership.findUnique({
+    where: { projectId_userId: { projectId, userId: actorUserId } },
+  });
+  const isCreatorWithoutRow = !membershipRow && current.createdByUserId === actorUserId;
+  const projectRole: ProjectRole | null =
+    membershipRow?.status === 'ACTIVE'
+      ? membershipRow.role
+      : isCreatorWithoutRow
+        ? 'MANAGER'
+        : null;
+  const hasActiveMembership =
+    (!!membershipRow && membershipRow.status === 'ACTIVE') || isCreatorWithoutRow;
+
+  if (
+    !canReadProjectAccess(
+      workspaceMembership.role,
+      current.visibility,
+      hasActiveMembership,
+      isCreatorWithoutRow,
+    )
+  ) {
+    throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
+  }
+  if (!canManageProjectAccess(workspaceMembership.role, projectRole, isCreatorWithoutRow)) {
+    throw new AppError(403, 'FORBIDDEN', 'Forbidden');
+  }
+
   if (current.status === 'ARCHIVED') {
     throw new AppError(409, 'PROJECT_ARCHIVED', 'Archived projects cannot be edited');
   }
@@ -312,16 +424,53 @@ export async function updateProject(
     translateKnownError(error);
   }
 
-  return toProjectDto(await getProjectRow(workspaceId, projectId));
+  const updated = await getProjectRow(workspaceId, projectId);
+  const access: ProjectAccessDto = {
+    workspaceRole: workspaceMembership.role,
+    projectRole,
+    canRead: true,
+    canManageProject: true,
+    canManageMembers: canManageProjectMembersAccess(
+      workspaceMembership.role,
+      projectRole,
+      isCreatorWithoutRow,
+    ),
+  };
+  return { project: toProjectDto(updated), access };
 }
 
 export async function archiveProject(
   workspaceId: string,
   actorUserId: string,
   projectId: string,
-): Promise<ProjectDto> {
-  const membership = await getActiveMembership(workspaceId, actorUserId);
-  if (!canArchiveProject(membership.role)) {
+): Promise<ProjectWithAccess> {
+  const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
+  const current = await getProjectRow(workspaceId, projectId);
+
+  const membershipRow = await prisma.projectMembership.findUnique({
+    where: { projectId_userId: { projectId, userId: actorUserId } },
+  });
+  const isCreatorWithoutRow = !membershipRow && current.createdByUserId === actorUserId;
+  const projectRole: ProjectRole | null =
+    membershipRow?.status === 'ACTIVE'
+      ? membershipRow.role
+      : isCreatorWithoutRow
+        ? 'MANAGER'
+        : null;
+  const hasActiveMembership =
+    (!!membershipRow && membershipRow.status === 'ACTIVE') || isCreatorWithoutRow;
+
+  if (
+    !canReadProjectAccess(
+      workspaceMembership.role,
+      current.visibility,
+      hasActiveMembership,
+      isCreatorWithoutRow,
+    )
+  ) {
+    throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
+  }
+  if (!canManageProjectAccess(workspaceMembership.role, projectRole, isCreatorWithoutRow)) {
     throw new AppError(403, 'FORBIDDEN', 'Forbidden');
   }
 
@@ -338,16 +487,53 @@ export async function archiveProject(
     );
   }
 
-  return toProjectDto(await getProjectRow(workspaceId, projectId));
+  const updated = await getProjectRow(workspaceId, projectId);
+  const access: ProjectAccessDto = {
+    workspaceRole: workspaceMembership.role,
+    projectRole,
+    canRead: true,
+    canManageProject: true,
+    canManageMembers: canManageProjectMembersAccess(
+      workspaceMembership.role,
+      projectRole,
+      isCreatorWithoutRow,
+    ),
+  };
+  return { project: toProjectDto(updated), access };
 }
 
 export async function restoreProject(
   workspaceId: string,
   actorUserId: string,
   projectId: string,
-): Promise<ProjectDto> {
-  const membership = await getActiveMembership(workspaceId, actorUserId);
-  if (!canRestoreProject(membership.role)) {
+): Promise<ProjectWithAccess> {
+  const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
+  const current = await getProjectRow(workspaceId, projectId);
+
+  const membershipRow = await prisma.projectMembership.findUnique({
+    where: { projectId_userId: { projectId, userId: actorUserId } },
+  });
+  const isCreatorWithoutRow = !membershipRow && current.createdByUserId === actorUserId;
+  const projectRole: ProjectRole | null =
+    membershipRow?.status === 'ACTIVE'
+      ? membershipRow.role
+      : isCreatorWithoutRow
+        ? 'MANAGER'
+        : null;
+  const hasActiveMembership =
+    (!!membershipRow && membershipRow.status === 'ACTIVE') || isCreatorWithoutRow;
+
+  if (
+    !canReadProjectAccess(
+      workspaceMembership.role,
+      current.visibility,
+      hasActiveMembership,
+      isCreatorWithoutRow,
+    )
+  ) {
+    throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
+  }
+  if (!canManageProjectAccess(workspaceMembership.role, projectRole, isCreatorWithoutRow)) {
     throw new AppError(403, 'FORBIDDEN', 'Forbidden');
   }
 
@@ -364,5 +550,17 @@ export async function restoreProject(
     );
   }
 
-  return toProjectDto(await getProjectRow(workspaceId, projectId));
+  const updated = await getProjectRow(workspaceId, projectId);
+  const access: ProjectAccessDto = {
+    workspaceRole: workspaceMembership.role,
+    projectRole,
+    canRead: true,
+    canManageProject: true,
+    canManageMembers: canManageProjectMembersAccess(
+      workspaceMembership.role,
+      projectRole,
+      isCreatorWithoutRow,
+    ),
+  };
+  return { project: toProjectDto(updated), access };
 }

@@ -32,8 +32,8 @@ export const projectController = {
         const userId = requireRequestAuth(req);
         const params = getValidated<ReturnType<typeof workspaceIdParamSchema.parse>>(req, 'params');
         const body = getValidated<ReturnType<typeof createProjectSchema.parse>>(req, 'body');
-        const project = await createProject(params.workspaceId, userId, body);
-        res.status(201).json({ data: { project } });
+        const result = await createProject(params.workspaceId, userId, body);
+        res.status(201).json({ data: { project: result.project, access: result.access } });
       } catch (error) {
         next(error);
       }
@@ -61,8 +61,8 @@ export const projectController = {
       try {
         const userId = requireRequestAuth(req);
         const params = getValidated<ReturnType<typeof projectIdParamSchema.parse>>(req, 'params');
-        const project = await getProject(params.workspaceId, userId, params.projectId);
-        res.status(200).json({ data: { project } });
+        const result = await getProject(params.workspaceId, userId, params.projectId);
+        res.status(200).json({ data: { project: result.project, access: result.access } });
       } catch (error) {
         next(error);
       }
@@ -76,8 +76,8 @@ export const projectController = {
         const userId = requireRequestAuth(req);
         const params = getValidated<ReturnType<typeof projectIdParamSchema.parse>>(req, 'params');
         const body = getValidated<ReturnType<typeof updateProjectSchema.parse>>(req, 'body');
-        const project = await updateProject(params.workspaceId, userId, params.projectId, body);
-        res.status(200).json({ data: { project } });
+        const result = await updateProject(params.workspaceId, userId, params.projectId, body);
+        res.status(200).json({ data: { project: result.project, access: result.access } });
       } catch (error) {
         next(error);
       }
@@ -90,8 +90,8 @@ export const projectController = {
       try {
         const userId = requireRequestAuth(req);
         const params = getValidated<ReturnType<typeof projectIdParamSchema.parse>>(req, 'params');
-        const project = await archiveProject(params.workspaceId, userId, params.projectId);
-        res.status(200).json({ data: { project } });
+        const result = await archiveProject(params.workspaceId, userId, params.projectId);
+        res.status(200).json({ data: { project: result.project, access: result.access } });
       } catch (error) {
         next(error);
       }
@@ -104,8 +104,8 @@ export const projectController = {
       try {
         const userId = requireRequestAuth(req);
         const params = getValidated<ReturnType<typeof projectIdParamSchema.parse>>(req, 'params');
-        const project = await restoreProject(params.workspaceId, userId, params.projectId);
-        res.status(200).json({ data: { project } });
+        const result = await restoreProject(params.workspaceId, userId, params.projectId);
+        res.status(200).json({ data: { project: result.project, access: result.access } });
       } catch (error) {
         next(error);
       }

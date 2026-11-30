@@ -40,6 +40,7 @@ model User {
   workspaceInvitationsSent  WorkspaceInvitation[] @relation("WorkspaceInvitationsSent")
   workspaceInvitationsAccepted WorkspaceInvitation[] @relation("WorkspaceInvitationsAccepted")
   createdProjects              Project[]
+  projectMemberships           ProjectMembership[]
 
   @@map("users")
 }
@@ -208,8 +209,9 @@ model Project {
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  createdBy User      @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  workspace           Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy           User                @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  projectMemberships  ProjectMembership[]
 
   @@unique([workspaceId, key])
   @@unique([workspaceId, name])
@@ -217,4 +219,37 @@ model Project {
   @@index([workspaceId, updatedAt, id])
   @@index([workspaceId, createdAt])
   @@map("projects")
+}
+
+enum ProjectRole {
+  MANAGER
+  CONTRIBUTOR
+  VIEWER
+
+  @@map("project_role")
+}
+
+enum ProjectMembershipStatus {
+  ACTIVE
+  REMOVED
+
+  @@map("project_membership_status")
+}
+
+model ProjectMembership {
+  id        String                   @id @default(cuid())
+  projectId String                   @map("project_id")
+  userId    String                   @map("user_id")
+  role      ProjectRole              @default(CONTRIBUTOR)
+  status    ProjectMembershipStatus  @default(ACTIVE)
+  createdAt DateTime                 @default(now()) @map("created_at")
+  updatedAt DateTime                 @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([projectId, status])
+  @@index([userId, status])
+  @@map("project_memberships")
 }

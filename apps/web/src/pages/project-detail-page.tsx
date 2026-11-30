@@ -3,14 +3,15 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useSelectedWorkspace } from '@/features/workspaces/selected-workspace-context';
-import { getWorkspace } from '@/features/workspaces/workspace-api';
 import {
   archiveProject,
   getProject,
   restoreProject,
   updateProject,
 } from '@/features/projects/project-api';
+import { ProjectAccessBadge } from '@/components/projects/project-access-badge';
 import { ProjectForm } from '@/components/projects/project-form';
+import { ProjectMembersPanel } from '@/components/projects/project-members-panel';
 import {
   getProjectErrorMessage,
   getProjectFieldErrors,
@@ -43,11 +44,6 @@ export function ProjectDetailPage() {
     }
   }, [routeWorkspaceId, selectedWorkspaceId, setSelectedWorkspaceId]);
 
-  const workspaceQuery = useQuery({
-    queryKey: ['workspace', workspaceId],
-    queryFn: () => getWorkspace(workspaceId!),
-    enabled: Boolean(workspaceId),
-  });
   const projectQuery = useQuery({
     queryKey: ['project', workspaceId, projectId],
     queryFn: () => getProject(workspaceId!, projectId!),
@@ -112,8 +108,9 @@ export function ProjectDetailPage() {
   }
 
   const project = projectQuery.data.project;
-  const role = workspaceQuery.data?.membership.role;
-  const canManage = role === 'OWNER' || role === 'ADMIN';
+  const access = projectQuery.data.access;
+  const canManage = access.canManageProject;
+  const canManageMembers = access.canManageMembers;
   const isArchived = project.status === 'ARCHIVED';
 
   const initialValues: ProjectFormValues = {
@@ -151,6 +148,7 @@ export function ProjectDetailPage() {
         <div className="flex flex-wrap items-center gap-2">
           <ProjectStatusBadge status={project.status} />
           <ProjectVisibilityBadge visibility={project.visibility} />
+          <ProjectAccessBadge access={access} />
           <Link
             to={`/app/projects?workspaceId=${encodeURIComponent(workspaceId)}`}
             className={buttonVariants({ variant: 'secondary', size: 'sm' })}
@@ -242,6 +240,13 @@ export function ProjectDetailPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      <ProjectMembersPanel
+        workspaceId={workspaceId}
+        projectId={projectId}
+        canManage={canManageMembers}
+        workspaceRole={access.workspaceRole}
+      />
     </section>
   );
 }

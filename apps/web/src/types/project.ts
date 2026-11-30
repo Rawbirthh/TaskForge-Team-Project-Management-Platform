@@ -1,5 +1,7 @@
 export type ProjectVisibility = 'WORKSPACE' | 'PRIVATE';
 export type ProjectStatus = 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'ARCHIVED';
+export type ProjectRole = 'MANAGER' | 'CONTRIBUTOR' | 'VIEWER';
+export type ProjectMembershipStatus = 'ACTIVE' | 'REMOVED';
 export type EditableProjectStatus = Exclude<ProjectStatus, 'ARCHIVED'>;
 
 export interface ProjectSummary {
@@ -16,6 +18,41 @@ export interface ProjectSummary {
   createdAt: string;
   updatedAt: string;
   archivedAt: string | null;
+}
+
+export interface ProjectAccess {
+  workspaceRole: 'OWNER' | 'ADMIN' | 'MEMBER' | 'GUEST';
+  projectRole: ProjectRole | null;
+  canRead: boolean;
+  canManageProject: boolean;
+  canManageMembers: boolean;
+}
+
+export interface ProjectMember {
+  id: string;
+  projectId: string;
+  userId: string;
+  role: ProjectRole;
+  status: ProjectMembershipStatus;
+  user: { id: string; displayName: string; email: string };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AddProjectMemberInput {
+  userId: string;
+  role?: ProjectRole;
+}
+
+export interface UpdateProjectMemberInput {
+  role: ProjectRole;
+}
+
+export interface ProjectMemberListResponse {
+  items: ProjectMember[];
+  page: number;
+  limit: number;
+  total: number;
 }
 
 export interface ProjectListResponse {

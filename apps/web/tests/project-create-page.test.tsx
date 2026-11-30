@@ -70,6 +70,13 @@ beforeEach(() => {
       updatedAt: '',
       archivedAt: null,
     },
+    access: {
+      workspaceRole: 'OWNER',
+      projectRole: 'MANAGER',
+      canRead: true,
+      canManageProject: true,
+      canManageMembers: true,
+    },
   });
 });
 
@@ -122,6 +129,13 @@ describe('project create page', () => {
         createdAt: '',
         updatedAt: '',
         archivedAt: null,
+      },
+      access: {
+        workspaceRole: 'OWNER',
+        projectRole: 'MANAGER',
+        canRead: true,
+        canManageProject: true,
+        canManageMembers: true,
       },
     });
     await waitFor(() => {

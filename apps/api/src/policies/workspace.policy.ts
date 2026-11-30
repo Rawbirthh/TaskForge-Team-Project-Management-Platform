@@ -108,3 +108,81 @@ export function canReadProject(
 export function roleRank(role: WorkspaceRole): number {
   return ROLE_RANK[role];
 }
+
+export type ProjectRole = 'MANAGER' | 'CONTRIBUTOR' | 'VIEWER';
+
+export function isWorkspaceAdmin(role: WorkspaceRole): boolean {
+  return role === 'OWNER' || role === 'ADMIN';
+}
+
+export function isWorkspaceGuest(role: WorkspaceRole): boolean {
+  return role === 'GUEST';
+}
+
+export function canReadProjectAccess(
+  workspaceRole: WorkspaceRole,
+  visibility: 'WORKSPACE' | 'PRIVATE',
+  hasActiveMembership: boolean,
+  isCreatorWithoutRow: boolean,
+): boolean {
+  if (isWorkspaceAdmin(workspaceRole)) return true;
+  if (hasActiveMembership) return true;
+  if (isCreatorWithoutRow) return true;
+  if (visibility === 'WORKSPACE' && workspaceRole !== 'GUEST') return true;
+  return false;
+}
+
+export function canManageProjectAccess(
+  workspaceRole: WorkspaceRole,
+  projectRole: ProjectRole | null,
+  isCreatorWithoutRow: boolean,
+): boolean {
+  if (isWorkspaceAdmin(workspaceRole)) return true;
+  if (isWorkspaceGuest(workspaceRole)) return false;
+  if (isCreatorWithoutRow) return true;
+  return projectRole === 'MANAGER';
+}
+
+export function canManageProjectMembersAccess(
+  workspaceRole: WorkspaceRole,
+  projectRole: ProjectRole | null,
+  isCreatorWithoutRow: boolean,
+): boolean {
+  return canManageProjectAccess(workspaceRole, projectRole, isCreatorWithoutRow);
+}
+
+export function canGrantProjectRole(
+  actorWorkspaceRole: WorkspaceRole,
+  actorProjectRole: ProjectRole | null,
+  isActorCreatorWithoutRow: boolean,
+  targetWorkspaceRole: WorkspaceRole,
+  requestedRole: ProjectRole,
+): boolean {
+  const actorIsAdmin = isWorkspaceAdmin(actorWorkspaceRole);
+  const actorIsManager =
+    actorIsAdmin ||
+    isActorCreatorWithoutRow ||
+    (actorProjectRole === 'MANAGER' && !isWorkspaceGuest(actorWorkspaceRole));
+
+  if (!actorIsManager) return false;
+
+  // Guest restriction: guests can never be MANAGER, and only admins may grant
+  // project roles to guests at all.
+  if (isWorkspaceGuest(targetWorkspaceRole)) {
+    if (requestedRole === 'MANAGER') return false;
+    if (!actorIsAdmin) return false;
+    return true;
+  }
+
+  // Grant ceiling: only workspace admins may grant MANAGER.
+  if (requestedRole === 'MANAGER' && !actorIsAdmin) return false;
+
+  return true;
+}
+
+export function isLastProjectManagerProtected(
+  activeManagerCount: number,
+  actorIsWorkspaceAdmin: boolean,
+): boolean {
+  return !actorIsWorkspaceAdmin && activeManagerCount <= 1;
+}

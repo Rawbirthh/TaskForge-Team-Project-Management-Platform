@@ -302,27 +302,50 @@ describe('project authorization and tenant isolation (T7–T13)', () => {
     await addMember(ws.id, guest.user.id, 'GUEST');
     const project = await createProjectAs(owner.accessToken, ws.id);
 
-    for (const actor of [member, guest]) {
-      const create = await postProject(actor.accessToken, ws.id, {
-        key: 'DENIED',
-        name: 'Denied Project',
-      });
-      expect(create.status).toBe(403);
-      expect(create.body.error.code).toBe('FORBIDDEN');
+    // MEMBER can read the workspace-visible project but cannot manage it.
+    const memberCreate = await postProject(member.accessToken, ws.id, {
+      key: 'DENIED',
+      name: 'Denied Project',
+    });
+    expect(memberCreate.status).toBe(403);
+    expect(memberCreate.body.error.code).toBe('FORBIDDEN');
 
-      const update = await patchProject(actor.accessToken, ws.id, project.id, { name: 'Nope' });
-      expect(update.status).toBe(403);
+    const memberUpdate = await patchProject(member.accessToken, ws.id, project.id, {
+      name: 'Nope',
+    });
+    expect(memberUpdate.status).toBe(403);
 
-      const archive = await request(app)
-        .post(`/api/v1/workspaces/${ws.id}/projects/${project.id}/archive`)
-        .set('Authorization', `Bearer ${actor.accessToken}`);
-      expect(archive.status).toBe(403);
+    const memberArchive = await request(app)
+      .post(`/api/v1/workspaces/${ws.id}/projects/${project.id}/archive`)
+      .set('Authorization', `Bearer ${member.accessToken}`);
+    expect(memberArchive.status).toBe(403);
 
-      const restore = await request(app)
-        .post(`/api/v1/workspaces/${ws.id}/projects/${project.id}/restore`)
-        .set('Authorization', `Bearer ${actor.accessToken}`);
-      expect(restore.status).toBe(403);
-    }
+    const memberRestore = await request(app)
+      .post(`/api/v1/workspaces/${ws.id}/projects/${project.id}/restore`)
+      .set('Authorization', `Bearer ${member.accessToken}`);
+    expect(memberRestore.status).toBe(403);
+
+    // GUEST has no implicit read access to the workspace-visible project, so
+    // non-enumeration returns 404 rather than 403.
+    const guestCreate = await postProject(guest.accessToken, ws.id, {
+      key: 'DENIED',
+      name: 'Denied Project',
+    });
+    expect(guestCreate.status).toBe(403);
+    expect(guestCreate.body.error.code).toBe('FORBIDDEN');
+
+    const guestUpdate = await patchProject(guest.accessToken, ws.id, project.id, { name: 'Nope' });
+    expect(guestUpdate.status).toBe(404);
+
+    const guestArchive = await request(app)
+      .post(`/api/v1/workspaces/${ws.id}/projects/${project.id}/archive`)
+      .set('Authorization', `Bearer ${guest.accessToken}`);
+    expect(guestArchive.status).toBe(404);
+
+    const guestRestore = await request(app)
+      .post(`/api/v1/workspaces/${ws.id}/projects/${project.id}/restore`)
+      .set('Authorization', `Bearer ${guest.accessToken}`);
+    expect(guestRestore.status).toBe(404);
   });
 
   it('denies suspended and removed members on create, list, and detail', async () => {
@@ -386,17 +409,22 @@ describe('project authorization and tenant isolation (T7–T13)', () => {
       visibility: 'PRIVATE',
     });
 
-    for (const actor of [member, guest]) {
-      const list = await request(app)
-        .get(`/api/v1/workspaces/${ws.id}/projects`)
-        .set('Authorization', `Bearer ${actor.accessToken}`);
-      expect(list.status).toBe(200);
-      expect(list.body.data.total).toBe(2);
-      expect(list.body.data.items).toHaveLength(2);
-      expect(list.body.data.items).not.toEqual(
-        expect.arrayContaining([expect.objectContaining({ key: 'SECRET' })]),
-      );
-    }
+    const memberList = await request(app)
+      .get(`/api/v1/workspaces/${ws.id}/projects`)
+      .set('Authorization', `Bearer ${member.accessToken}`);
+    expect(memberList.status).toBe(200);
+    expect(memberList.body.data.total).toBe(2);
+    expect(memberList.body.data.items).toHaveLength(2);
+    expect(memberList.body.data.items).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'SECRET' })]),
+    );
+
+    const guestList = await request(app)
+      .get(`/api/v1/workspaces/${ws.id}/projects`)
+      .set('Authorization', `Bearer ${guest.accessToken}`);
+    expect(guestList.status).toBe(200);
+    expect(guestList.body.data.total).toBe(0);
+    expect(guestList.body.data.items).toHaveLength(0);
   });
 
   it('returns 404 when a member guesses a private project ID', async () => {

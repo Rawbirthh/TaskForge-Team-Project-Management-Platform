@@ -199,6 +199,14 @@ export async function updateMember(
         updatedAt: true,
       },
     });
+
+    if (input.status === 'SUSPENDED') {
+      await tx.projectMembership.updateMany({
+        where: { userId: target.userId, status: 'ACTIVE', project: { workspaceId } },
+        data: { status: 'REMOVED' },
+      });
+    }
+
     return {
       id: result.id,
       userId: result.userId,
@@ -247,6 +255,11 @@ export async function removeMember(
 
     await tx.workspaceMembership.update({
       where: { id: membershipId },
+      data: { status: 'REMOVED' },
+    });
+
+    await tx.projectMembership.updateMany({
+      where: { userId: target.userId, status: 'ACTIVE', project: { workspaceId } },
       data: { status: 'REMOVED' },
     });
   });

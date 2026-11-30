@@ -85,10 +85,46 @@ beforeEach(() => {
     },
     membership: { id: 'm1', role: 'OWNER', status: 'ACTIVE' },
   });
-  getProjectMock.mockResolvedValue({ project: project() });
-  updateProjectMock.mockResolvedValue({ project: project({ name: 'Renamed' }) });
-  archiveProjectMock.mockResolvedValue({ project: project({ status: 'ARCHIVED' }) });
-  restoreProjectMock.mockResolvedValue({ project: project() });
+  getProjectMock.mockResolvedValue({
+    project: project(),
+    access: {
+      workspaceRole: 'OWNER',
+      projectRole: 'MANAGER',
+      canRead: true,
+      canManageProject: true,
+      canManageMembers: true,
+    },
+  });
+  updateProjectMock.mockResolvedValue({
+    project: project({ name: 'Renamed' }),
+    access: {
+      workspaceRole: 'OWNER',
+      projectRole: 'MANAGER',
+      canRead: true,
+      canManageProject: true,
+      canManageMembers: true,
+    },
+  });
+  archiveProjectMock.mockResolvedValue({
+    project: project({ status: 'ARCHIVED' }),
+    access: {
+      workspaceRole: 'OWNER',
+      projectRole: 'MANAGER',
+      canRead: true,
+      canManageProject: true,
+      canManageMembers: true,
+    },
+  });
+  restoreProjectMock.mockResolvedValue({
+    project: project(),
+    access: {
+      workspaceRole: 'OWNER',
+      projectRole: 'MANAGER',
+      canRead: true,
+      canManageProject: true,
+      canManageMembers: true,
+    },
+  });
 });
 
 afterEach(() => {
@@ -110,6 +146,16 @@ describe('project detail page', () => {
       },
       membership: { id: 'm2', role: 'MEMBER', status: 'ACTIVE' },
     });
+    getProjectMock.mockResolvedValue({
+      project: project(),
+      access: {
+        workspaceRole: 'MEMBER',
+        projectRole: null,
+        canRead: true,
+        canManageProject: false,
+        canManageMembers: false,
+      },
+    });
 
     renderPage();
 
@@ -125,6 +171,13 @@ describe('project detail page', () => {
     // The next getProject call is the post-mutation refetch triggered by invalidation.
     getProjectMock.mockResolvedValueOnce({
       project: project({ status: 'ARCHIVED', archivedAt: '2026-01-03T00:00:00.000Z' }),
+      access: {
+        workspaceRole: 'OWNER',
+        projectRole: 'MANAGER',
+        canRead: true,
+        canManageProject: true,
+        canManageMembers: true,
+      },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
     await waitFor(() => expect(archiveProjectMock).toHaveBeenCalledWith('ws_1', 'p1'));
