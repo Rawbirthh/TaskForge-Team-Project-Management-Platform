@@ -12,6 +12,8 @@ import {
 import { ProjectAccessBadge } from '@/components/projects/project-access-badge';
 import { ProjectForm } from '@/components/projects/project-form';
 import { ProjectMembersPanel } from '@/components/projects/project-members-panel';
+import { TaskForm } from '@/components/tasks/task-form';
+import { canWriteTasks } from '@/components/tasks/task-utils';
 import { WorkflowStatusesPanel } from '@/components/projects/workflow-statuses-panel';
 import {
   getProjectErrorMessage,
@@ -116,6 +118,7 @@ export function ProjectDetailPage() {
   const taskSummary = overview.taskSummary;
   const canManage = access.canManageProject;
   const canManageMembers = access.canManageMembers;
+  const canCreateTask = canWriteTasks(access);
   const isArchived = project.status === 'ARCHIVED';
 
   const initialValues: ProjectFormValues = {
@@ -264,8 +267,11 @@ export function ProjectDetailPage() {
       </Card>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-2">
           <CardTitle>Tasks</CardTitle>
+          {canCreateTask && !isArchived ? (
+            <TaskForm workspaceId={workspaceId} projectId={projectId} />
+          ) : null}
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
           {taskSummary.available ? (

@@ -18,6 +18,7 @@ type WorkflowStatusDto = {
 };
 
 async function cleanup(): Promise<void> {
+  await prisma.task.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();
   await prisma.project.deleteMany();
   await prisma.projectMembership.deleteMany();
@@ -106,6 +107,7 @@ describe('workflow statuses (Feature 13)', () => {
     const project = await createProject(owner.accessToken, ws.id);
 
     // remove all statuses manually to trigger backfill
+    await prisma.task.deleteMany();
     await prisma.projectWorkflowStatus.deleteMany({ where: { projectId: project.id } });
 
     const first = await listStatuses(owner.accessToken, ws.id, project.id);
@@ -440,5 +442,63 @@ describe('workflow statuses (Feature 13)', () => {
     expect(item).not.toHaveProperty('refreshTokenHash');
     expect(item).toHaveProperty('key');
     expect(item).toHaveProperty('category');
+  });
+
+  async function setupStatusWithTask(email: string) {
+    const owner = await register(email);
+    const ws = await createWorkspace(owner.accessToken);
+    const project = await createProject(owner.accessToken, ws.id);
+    const statuses = (await listStatuses(owner.accessToken, ws.id, project.id)).body.data
+      .items as WorkflowStatusDto[];
+    const review = statuses.find((s) => s.key === 'REVIEW')!;
+    const done = statuses.find((s) => s.key === 'DONE')!;
+    const taskResponse = await request(app)
+      .post(`/api/v1/workspaces/${ws.id}/projects/${project.id}/tasks`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ title: 'Status deletion fixture', statusId: review.id });
+    expect(taskResponse.status).toBe(201);
+    return {
+      owner,
+      ws,
+      project,
+      review,
+      done,
+      taskId: (taskResponse.body.data.task as { id: string }).id,
+    };
+  }
+
+  it('T21: deleting a status with tasks and no migration target is rejected (F14 contract)', async () => {
+    const { owner, ws, project, review, taskId } = await setupStatusWithTask('f13-t21@example.com');
+
+    const response = await request(app)
+      .delete(`/api/v1/workspaces/${ws.id}/projects/${project.id}/workflow-statuses/${review.id}`)
+      .set('Authorization', `Bearer ${owner.accessToken}`);
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('WORKFLOW_STATUS_IN_USE');
+
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      select: { statusId: true },
+    });
+    expect(task?.statusId).toBe(review.id);
+    expect(await prisma.projectWorkflowStatus.count({ where: { id: review.id } })).toBe(1);
+  });
+
+  it('T22: deleting a status with tasks migrates them to a valid active target (F14 contract)', async () => {
+    const { owner, ws, project, review, done, taskId } =
+      await setupStatusWithTask('f13-t22@example.com');
+
+    const response = await request(app)
+      .delete(`/api/v1/workspaces/${ws.id}/projects/${project.id}/workflow-statuses/${review.id}`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ migrateToStatusId: done.id });
+    expect(response.status).toBe(204);
+
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      select: { statusId: true },
+    });
+    expect(task?.statusId).toBe(done.id);
+    expect(await prisma.projectWorkflowStatus.count({ where: { id: review.id } })).toBe(0);
   });
 });

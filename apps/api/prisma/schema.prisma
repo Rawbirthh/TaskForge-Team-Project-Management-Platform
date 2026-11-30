@@ -41,6 +41,7 @@ model User {
   workspaceInvitationsAccepted WorkspaceInvitation[] @relation("WorkspaceInvitationsAccepted")
   createdProjects              Project[]
   projectMemberships           ProjectMembership[]
+  createdTasks                 Task[]
 
   @@map("users")
 }
@@ -89,6 +90,7 @@ model Workspace {
   memberships   WorkspaceMembership[]
   invitations  WorkspaceInvitation[]
   projects      Project[]
+  tasks         Task[]
 
   @@map("workspaces")
 }
@@ -204,6 +206,7 @@ model Project {
   status          ProjectStatus     @default(ACTIVE)
   startDate       DateTime?         @map("start_date") @db.Date
   targetDate      DateTime?         @map("target_date") @db.Date
+  taskCounter     Int               @default(0) @map("task_counter")
   createdByUserId String            @map("created_by_user_id")
   archivedAt      DateTime?         @map("archived_at")
   createdAt       DateTime          @default(now()) @map("created_at")
@@ -213,7 +216,9 @@ model Project {
   createdBy           User                @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   projectMemberships  ProjectMembership[]
   workflowStatuses    ProjectWorkflowStatus[]
+  tasks               Task[]
 
+  @@unique([id, workspaceId])
   @@unique([workspaceId, key])
   @@unique([workspaceId, name])
   @@index([workspaceId, status, visibility])
@@ -276,10 +281,35 @@ model ProjectWorkflowStatus {
   updatedAt DateTime               @updatedAt @map("updated_at")
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
 
   @@unique([projectId, key])
   @@unique([projectId, name])
   @@index([projectId, position])
   @@index([projectId, isActive])
   @@map("project_workflow_statuses")
+}
+
+model Task {
+  id              String    @id @default(cuid())
+  workspaceId     String    @map("workspace_id")
+  projectId       String    @map("project_id")
+  key             String    @db.VarChar(32)
+  title           String    @db.VarChar(200)
+  description     String?   @db.VarChar(5000)
+  statusId        String    @map("status_id")
+  createdByUserId String    @map("created_by_user_id")
+  archivedAt      DateTime? @map("archived_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  workspace Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project               @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  status    ProjectWorkflowStatus @relation(fields: [statusId], references: [id], onDelete: Restrict)
+  createdBy User                  @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, key])
+  @@index([projectId, statusId])
+  @@index([projectId, archivedAt, createdAt, id])
+  @@map("tasks")
 }

@@ -194,3 +194,17 @@ export function canManageWorkflowStatuses(
 ): boolean {
   return canManageProjectAccess(workspaceRole, projectRole, isCreatorWithoutRow);
 }
+
+// Feature 14: task writes are allowed for workspace admins/owners, project
+// managers/contributors with a non-guest workspace role, and the creator
+// fallback. Viewers and guests stay read-only (see spec refinement 3 / Q1).
+export function canWriteTaskAccess(
+  workspaceRole: WorkspaceRole,
+  projectRole: ProjectRole | null,
+  isCreatorWithoutRow: boolean,
+): boolean {
+  if (isWorkspaceAdmin(workspaceRole)) return true;
+  if (isWorkspaceGuest(workspaceRole)) return false;
+  if (isCreatorWithoutRow) return true;
+  return projectRole === 'MANAGER' || projectRole === 'CONTRIBUTOR';
+}

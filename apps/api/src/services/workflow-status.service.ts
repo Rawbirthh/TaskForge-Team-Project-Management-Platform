@@ -506,15 +506,22 @@ export async function deleteWorkflowStatus(
           );
         }
       }
-      // If tasks existed, reassignment would happen here. No Task model yet (F14);
-      // contract: when Task model exists, add:
-      //   if (migrateTo) { await tx.task.updateMany({ where: { statusId }, data: { statusId: migrateTo.id } }); }
-      //   else { const n = await tx.task.count({ where: { statusId } }); if (n > 0) throw ...WORKFLOW_STATUS_IN_USE...; }
-      // For now, no tasks; deletion proceeds. migrateToStatusId is validated above.
-
-      if (migrateTo === null) {
-        // No migration target supplied. If tasks reference this status, reject.
-        // Contract placeholder: tx.task.count check activates in F14.
+      // Feature 14 activates the task branch. A status with tasks can only be
+      // removed when a validated same-project active migration target is given.
+      if (migrateTo !== null) {
+        await tx.task.updateMany({
+          where: { projectId, statusId },
+          data: { statusId: migrateTo.id },
+        });
+      } else {
+        const taskCount = await tx.task.count({ where: { projectId, statusId } });
+        if (taskCount > 0) {
+          throw new AppError(
+            409,
+            'WORKFLOW_STATUS_IN_USE',
+            'Workflow status is in use by tasks; provide a migration target',
+          );
+        }
       }
 
       await tx.projectWorkflowStatus.delete({ where: { id: statusId } });

@@ -1,0 +1,11 @@
+import { Router } from 'express';
+import { taskController } from '../controllers/task.controller.js';
+import { requireAuth } from '../middleware/auth.js';
+
+export const tasksRouter = Router({ mergeParams: true });
+
+tasksRouter.get('/:taskId', requireAuth, ...taskController.get);
+tasksRouter.post('/', requireAuth, ...taskController.create);
+tasksRouter.patch('/:taskId', requireAuth, ...taskController.update);
+tasksRouter.post('/:taskId/archive', requireAuth, ...taskController.archive);
+tasksRouter.post('/:taskId/restore', requireAuth, ...taskController.restore);
