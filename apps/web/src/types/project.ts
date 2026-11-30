@@ -2,6 +2,7 @@ export type ProjectVisibility = 'WORKSPACE' | 'PRIVATE';
 export type ProjectStatus = 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'ARCHIVED';
 export type ProjectRole = 'MANAGER' | 'CONTRIBUTOR' | 'VIEWER';
 export type ProjectMembershipStatus = 'ACTIVE' | 'REMOVED';
+export type WorkflowStatusCategory = 'TODO' | 'IN_PROGRESS' | 'DONE';
 export type EditableProjectStatus = Exclude<ProjectStatus, 'ARCHIVED'>;
 
 export interface ProjectSummary {
@@ -46,6 +47,41 @@ export interface AddProjectMemberInput {
 
 export interface UpdateProjectMemberInput {
   role: ProjectRole;
+}
+
+export interface WorkflowStatus {
+  id: string;
+  projectId: string;
+  key: string;
+  name: string;
+  category: WorkflowStatusCategory;
+  color: string | null;
+  position: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkflowStatusListResponse {
+  items: WorkflowStatus[];
+}
+
+export interface CreateWorkflowStatusInput {
+  key: string;
+  name: string;
+  category: WorkflowStatusCategory;
+  color?: string | null;
+}
+
+export interface UpdateWorkflowStatusInput {
+  name?: string;
+  category?: WorkflowStatusCategory;
+  color?: string | null;
+  isActive?: boolean;
+}
+
+export interface ReorderWorkflowStatusesInput {
+  statusIds: string[];
 }
 
 export interface ProjectMemberListResponse {

@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import { Prisma, type ProjectStatus, type ProjectVisibility } from '../generated/prisma/client.js';
 import { getActiveMembership } from './membership.service.js';
+import { defaultWorkflowStatuses } from './workflow-status.service.js';
 import {
   canManageProject,
   canManageProjectAccess,
@@ -243,6 +244,17 @@ export async function createProject(
           role: 'MANAGER',
           status: 'ACTIVE',
         },
+      });
+      await tx.projectWorkflowStatus.createMany({
+        data: defaultWorkflowStatuses.map((s) => ({
+          projectId: created.id,
+          key: s.key,
+          name: s.name,
+          category: s.category,
+          color: s.color,
+          position: s.position,
+          isActive: true,
+        })),
       });
       return created;
     });

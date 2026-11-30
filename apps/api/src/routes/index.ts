@@ -6,6 +6,7 @@ import { usersRouter } from './users.routes.js';
 import { workspacesRouter } from './workspaces.routes.js';
 import { projectsRouter } from './projects.routes.js';
 import { projectMembersRouter } from './project-members.routes.js';
+import { workflowStatusesRouter } from './workflow-statuses.routes.js';
 import { invitationsRouter } from './invitations.routes.js';
 import { requireAuth } from '../middleware/auth.js';
 import { authController } from '../controllers/auth.controller.js';
@@ -27,6 +28,10 @@ apiRouter.use('/health', healthRouter);
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/users', usersRouter);
 apiRouter.use('/workspaces/:workspaceId/projects/:projectId/members', projectMembersRouter);
+apiRouter.use(
+  '/workspaces/:workspaceId/projects/:projectId/workflow-statuses',
+  workflowStatusesRouter,
+);
 apiRouter.use('/workspaces/:workspaceId/projects', projectsRouter);
 apiRouter.use('/workspaces', workspacesRouter);
 apiRouter.use('/invitations', invitationsRouter);

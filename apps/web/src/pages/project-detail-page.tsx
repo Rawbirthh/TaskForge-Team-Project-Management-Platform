@@ -12,6 +12,7 @@ import {
 import { ProjectAccessBadge } from '@/components/projects/project-access-badge';
 import { ProjectForm } from '@/components/projects/project-form';
 import { ProjectMembersPanel } from '@/components/projects/project-members-panel';
+import { WorkflowStatusesPanel } from '@/components/projects/workflow-statuses-panel';
 import {
   getProjectErrorMessage,
   getProjectFieldErrors,
@@ -307,6 +308,13 @@ export function ProjectDetailPage() {
           </ul>
         </CardContent>
       </Card>
+
+      <WorkflowStatusesPanel
+        workspaceId={workspaceId}
+        projectId={projectId}
+        canManage={canManage}
+        isArchived={isArchived}
+      />
 
       <ProjectMembersPanel
         workspaceId={workspaceId}

@@ -212,6 +212,7 @@ model Project {
   workspace           Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   createdBy           User                @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   projectMemberships  ProjectMembership[]
+  workflowStatuses    ProjectWorkflowStatus[]
 
   @@unique([workspaceId, key])
   @@unique([workspaceId, name])
@@ -252,4 +253,33 @@ model ProjectMembership {
   @@index([projectId, status])
   @@index([userId, status])
   @@map("project_memberships")
+}
+
+enum WorkflowStatusCategory {
+  TODO
+  IN_PROGRESS
+  DONE
+
+  @@map("workflow_status_category")
+}
+
+model ProjectWorkflowStatus {
+  id        String                 @id @default(cuid())
+  projectId String                 @map("project_id")
+  key       String                 @db.VarChar(32)
+  name      String                 @db.VarChar(60)
+  category  WorkflowStatusCategory
+  color     String?                @db.VarChar(32)
+  position  Int                    @default(0)
+  isActive  Boolean                @default(true) @map("is_active")
+  createdAt DateTime               @default(now()) @map("created_at")
+  updatedAt DateTime               @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, key])
+  @@unique([projectId, name])
+  @@index([projectId, position])
+  @@index([projectId, isActive])
+  @@map("project_workflow_statuses")
 }

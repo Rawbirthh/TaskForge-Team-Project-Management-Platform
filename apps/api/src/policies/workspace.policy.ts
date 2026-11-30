@@ -186,3 +186,11 @@ export function isLastProjectManagerProtected(
 ): boolean {
   return !actorIsWorkspaceAdmin && activeManagerCount <= 1;
 }
+
+export function canManageWorkflowStatuses(
+  workspaceRole: WorkspaceRole,
+  projectRole: ProjectRole | null,
+  isCreatorWithoutRow: boolean,
+): boolean {
+  return canManageProjectAccess(workspaceRole, projectRole, isCreatorWithoutRow);
+}
