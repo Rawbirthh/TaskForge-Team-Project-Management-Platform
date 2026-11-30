@@ -11,6 +11,7 @@ import {
 } from '@/features/projects/project-api';
 import { ProjectAccessBadge } from '@/components/projects/project-access-badge';
 import { ProjectForm } from '@/components/projects/project-form';
+import { ProjectLabelsPanel } from '@/components/projects/project-labels-panel';
 import { ProjectMembersPanel } from '@/components/projects/project-members-panel';
 import { TaskForm } from '@/components/tasks/task-form';
 import { canWriteTasks } from '@/components/tasks/task-utils';
@@ -321,6 +322,15 @@ export function ProjectDetailPage() {
         canManage={canManage}
         isArchived={isArchived}
       />
+
+      {canManage ? (
+        <ProjectLabelsPanel
+          workspaceId={workspaceId}
+          projectId={projectId}
+          canManage={canManage}
+          isArchived={isArchived}
+        />
+      ) : null}
 
       <ProjectMembersPanel
         workspaceId={workspaceId}

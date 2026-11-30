@@ -10,6 +10,7 @@ import {
   restoreProject,
   updateProject,
 } from '@/features/projects/project-api';
+import { listProjectLabels } from '@/features/projects/project-label-api';
 import { getWorkspace } from '@/features/workspaces/workspace-api';
 import { ApiError } from '@/lib/api-client';
 import type { ProjectSummary } from '@/types/project';
@@ -25,6 +26,13 @@ vi.mock('@/features/workspaces/workspace-api', () => ({
   getWorkspace: vi.fn(),
 }));
 
+vi.mock('@/features/projects/project-label-api', () => ({
+  listProjectLabels: vi.fn(),
+  createProjectLabel: vi.fn(),
+  updateProjectLabel: vi.fn(),
+  deleteProjectLabel: vi.fn(),
+}));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -34,6 +42,7 @@ const updateProjectMock = vi.mocked(updateProject);
 const archiveProjectMock = vi.mocked(archiveProject);
 const restoreProjectMock = vi.mocked(restoreProject);
 const getWorkspaceMock = vi.mocked(getWorkspace);
+const listProjectLabelsMock = vi.mocked(listProjectLabels);
 
 function project(overrides: Partial<ProjectSummary> = {}): ProjectSummary {
   const base: ProjectSummary = {
@@ -73,6 +82,7 @@ function renderPage() {
 
 beforeEach(() => {
   window.localStorage.setItem('taskforge:selectedWorkspaceId', 'ws_1');
+  listProjectLabelsMock.mockResolvedValue({ items: [], page: 1, limit: 20, total: 0 });
   getWorkspaceMock.mockResolvedValue({
     workspace: {
       id: 'ws_1',
@@ -148,6 +158,13 @@ afterEach(() => {
 });
 
 describe('project detail page', () => {
+  it('renders the label panel only for project managers', async () => {
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Labels' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add label' })).toBeInTheDocument();
+    expect(listProjectLabelsMock).toHaveBeenCalled();
+  });
+
   it('hides edit and lifecycle actions from members', async () => {
     getWorkspaceMock.mockResolvedValue({
       workspace: {
@@ -192,6 +209,8 @@ describe('project detail page', () => {
     expect(await screen.findByRole('heading', { name: 'Alpha Project' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Labels' })).not.toBeInTheDocument();
+    expect(listProjectLabelsMock).not.toHaveBeenCalled();
   });
 
   it('archives and restores through the lifecycle actions', async () => {

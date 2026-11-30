@@ -1,13 +1,16 @@
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
-import { Prisma, type WorkflowStatusCategory } from '../generated/prisma/client.js';
-import { getActiveMembership } from './membership.service.js';
 import {
-  canReadProjectAccess,
-  canWriteTaskAccess,
-  type ProjectRole,
-  type WorkspaceRole,
-} from '../policies/workspace.policy.js';
+  Prisma,
+  type TaskPriority,
+  type WorkflowStatusCategory,
+} from '../generated/prisma/client.js';
+import { canReadProjectAccess, canWriteTaskAccess } from '../policies/workspace.policy.js';
+import {
+  assertProjectNotArchived,
+  resolveProjectAccess,
+  type ProjectAccessContext,
+} from './project-access.js';
 import type { CreateTaskInput, UpdateTaskInput } from '../schemas/task.schemas.js';
 
 const taskSelect = {
@@ -22,6 +25,15 @@ const taskSelect = {
     select: { id: true, key: true, name: true, category: true, color: true },
   },
   createdBy: { select: { id: true, displayName: true } },
+  assigneeId: true,
+  assignee: { select: { id: true, displayName: true } },
+  priority: true,
+  startDate: true,
+  dueDate: true,
+  estimate: true,
+  labels: {
+    select: { label: { select: { id: true, name: true, color: true } } },
+  },
   archivedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -43,9 +55,22 @@ interface TaskRow {
     color: string | null;
   };
   createdBy: { id: string; displayName: string };
+  assigneeId: string | null;
+  assignee: { id: string; displayName: string } | null;
+  priority: TaskPriority;
+  startDate: Date | null;
+  dueDate: Date | null;
+  estimate: number | null;
+  labels: Array<{ label: { id: string; name: string; color: string | null } }>;
   archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface TaskLabelDto {
+  id: string;
+  name: string;
+  color: string | null;
 }
 
 export interface TaskDto {
@@ -64,6 +89,13 @@ export interface TaskDto {
     color: string | null;
   };
   createdBy: { id: string; displayName: string };
+  assigneeId: string | null;
+  assignee: { id: string; displayName: string } | null;
+  priority: TaskPriority;
+  startDate: string | null;
+  dueDate: string | null;
+  estimate: number | null;
+  labels: TaskLabelDto[];
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -73,12 +105,20 @@ export interface TaskResult {
   task: TaskDto;
 }
 
-interface ProjectAccessContext {
-  workspaceRole: WorkspaceRole;
-  projectRole: ProjectRole | null;
-  isCreatorWithoutRow: boolean;
-  projectStatus: string;
-  projectKey: string;
+function toDateOnly(value: Date | null): string | null {
+  return value === null ? null : value.toISOString().slice(0, 10);
+}
+
+function fromDateOnly(value: string | null | undefined): Date | null {
+  return value == null ? null : new Date(`${value}T00:00:00.000Z`);
+}
+
+function assertDateOrder(startDate: string | null, dueDate: string | null): void {
+  if (startDate !== null && dueDate !== null && startDate > dueDate) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Start date must be on or before due date', [
+      { path: 'dueDate', message: 'Due date must be on or after start date' },
+    ]);
+  }
 }
 
 function toDto(row: TaskRow): TaskDto {
@@ -98,57 +138,22 @@ function toDto(row: TaskRow): TaskDto {
       color: row.status.color,
     },
     createdBy: { id: row.createdBy.id, displayName: row.createdBy.displayName },
+    assigneeId: row.assigneeId,
+    assignee: row.assignee ? { id: row.assignee.id, displayName: row.assignee.displayName } : null,
+    priority: row.priority,
+    startDate: toDateOnly(row.startDate),
+    dueDate: toDateOnly(row.dueDate),
+    estimate: row.estimate,
+    labels: row.labels
+      .map((link) => ({
+        id: link.label.id,
+        name: link.label.name,
+        color: link.label.color,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
     archivedAt: row.archivedAt === null ? null : row.archivedAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
-  };
-}
-
-async function resolveProjectAccess(
-  workspaceId: string,
-  projectId: string,
-  actorUserId: string,
-): Promise<ProjectAccessContext> {
-  const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
-
-  const project = await prisma.project.findFirst({
-    where: { id: projectId, workspaceId },
-    select: { id: true, key: true, visibility: true, status: true, createdByUserId: true },
-  });
-  if (!project) {
-    throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
-  }
-
-  const membershipRow = await prisma.projectMembership.findUnique({
-    where: { projectId_userId: { projectId, userId: actorUserId } },
-  });
-  const isCreatorWithoutRow = !membershipRow && project.createdByUserId === actorUserId;
-  const hasActiveMembership =
-    (!!membershipRow && membershipRow.status === 'ACTIVE') || isCreatorWithoutRow;
-  const projectRole: ProjectRole | null =
-    membershipRow?.status === 'ACTIVE'
-      ? membershipRow.role
-      : isCreatorWithoutRow
-        ? 'MANAGER'
-        : null;
-
-  if (
-    !canReadProjectAccess(
-      workspaceMembership.role,
-      project.visibility,
-      hasActiveMembership,
-      isCreatorWithoutRow,
-    )
-  ) {
-    throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
-  }
-
-  return {
-    workspaceRole: workspaceMembership.role,
-    projectRole,
-    isCreatorWithoutRow,
-    projectStatus: project.status,
-    projectKey: project.key,
   };
 }
 
@@ -158,9 +163,95 @@ function assertWriteAccess(access: ProjectAccessContext): void {
   }
 }
 
-function assertProjectNotArchived(access: ProjectAccessContext): void {
-  if (access.projectStatus === 'ARCHIVED') {
-    throw new AppError(409, 'PROJECT_ARCHIVED', 'Archived projects cannot be edited');
+type Db = Pick<
+  Prisma.TransactionClient,
+  'workspaceMembership' | 'projectMembership' | 'project' | 'projectLabel'
+>;
+
+function invalidAssignee(): AppError {
+  // Field path is generic and does not reveal which eligibility check failed.
+  return new AppError(400, 'INVALID_ASSIGNEE', 'Assignee is not eligible for this project', [
+    { path: 'assigneeId', message: 'Assignee is not eligible for this project' },
+  ]);
+}
+
+/**
+ * An assignee must currently be an active, non-guest workspace member with
+ * read access to this project. Evaluated for the target user, never trusted
+ * from the request. Historical assignments are not affected by later revocation.
+ */
+async function assertEligibleAssignee(
+  db: Db,
+  workspaceId: string,
+  projectId: string,
+  assigneeId: string,
+): Promise<void> {
+  const workspaceMembership = await db.workspaceMembership.findFirst({
+    where: { workspaceId, userId: assigneeId, status: 'ACTIVE' },
+    select: { role: true },
+  });
+  if (!workspaceMembership || workspaceMembership.role === 'GUEST') {
+    throw invalidAssignee();
+  }
+
+  const project = await db.project.findFirst({
+    where: { id: projectId, workspaceId },
+    select: { visibility: true, createdByUserId: true },
+  });
+  if (!project) {
+    throw invalidAssignee();
+  }
+
+  const membershipRow = await db.projectMembership.findUnique({
+    where: { projectId_userId: { projectId, userId: assigneeId } },
+    select: { status: true },
+  });
+  const isCreatorWithoutRow = !membershipRow && project.createdByUserId === assigneeId;
+  const hasActiveMembership =
+    (!!membershipRow && membershipRow.status === 'ACTIVE') || isCreatorWithoutRow;
+
+  if (
+    !canReadProjectAccess(
+      workspaceMembership.role,
+      project.visibility,
+      hasActiveMembership,
+      isCreatorWithoutRow,
+    )
+  ) {
+    throw invalidAssignee();
+  }
+}
+
+/** Validates that every supplied label ID belongs to this project. */
+async function resolveLabelIds(
+  db: Pick<Prisma.TransactionClient, 'projectLabel'>,
+  projectId: string,
+  labelIds: string[],
+): Promise<string[]> {
+  if (labelIds.length === 0) return [];
+  const rows = await db.projectLabel.findMany({
+    where: { projectId, id: { in: labelIds } },
+    select: { id: true },
+  });
+  if (rows.length !== labelIds.length) {
+    throw new AppError(400, 'INVALID_LABEL', 'One or more labels do not belong to this project', [
+      { path: 'labelIds', message: 'One or more labels do not belong to this project' },
+    ]);
+  }
+  return labelIds;
+}
+
+async function replaceTaskLabels(
+  tx: Prisma.TransactionClient,
+  taskId: string,
+  projectId: string,
+  labelIds: string[],
+): Promise<void> {
+  await tx.taskLabel.deleteMany({ where: { taskId, projectId } });
+  if (labelIds.length > 0) {
+    await tx.taskLabel.createMany({
+      data: labelIds.map((labelId) => ({ taskId, labelId, projectId })),
+    });
   }
 }
 
@@ -249,6 +340,7 @@ export async function createTask(
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
   assertProjectNotArchived(access);
   assertWriteAccess(access);
+  assertDateOrder(input.startDate ?? null, input.dueDate ?? null);
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
@@ -272,7 +364,15 @@ export async function createTask(
           data: { taskCounter: nextNumber },
         });
         const statusId = await resolveStatusId(tx, projectId, input.statusId);
-        return tx.task.create({
+
+        const assigneeId = input.assigneeId ?? null;
+        if (assigneeId !== null) {
+          await assertEligibleAssignee(tx, project.workspaceId, projectId, assigneeId);
+        }
+        const labelIds =
+          input.labelIds === undefined ? [] : await resolveLabelIds(tx, projectId, input.labelIds);
+
+        const created = await tx.task.create({
           data: {
             workspaceId: project.workspaceId,
             projectId,
@@ -280,10 +380,22 @@ export async function createTask(
             title: input.title,
             description: input.description?.trim() ? input.description : null,
             statusId,
+            assigneeId,
+            priority: input.priority,
+            startDate: fromDateOnly(input.startDate),
+            dueDate: fromDateOnly(input.dueDate),
+            estimate: input.estimate ?? null,
             createdByUserId: actorUserId,
           },
           select: taskSelect,
         });
+        if (labelIds.length > 0) {
+          await tx.taskLabel.createMany({
+            data: labelIds.map((labelId) => ({ taskId: created.id, labelId, projectId })),
+          });
+        }
+        // Re-read so the DTO includes the freshly inserted label links.
+        return await tx.task.findUniqueOrThrow({ where: { id: created.id }, select: taskSelect });
       });
       return { task: toDto(row) };
     } catch (error) {
@@ -311,7 +423,7 @@ export async function updateTask(
 
   const current = await prisma.task.findFirst({
     where: { id: taskId, projectId },
-    select: { id: true, archivedAt: true },
+    select: { id: true, archivedAt: true, assigneeId: true, startDate: true, dueDate: true },
   });
   if (!current) {
     throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
@@ -319,6 +431,10 @@ export async function updateTask(
   if (current.archivedAt !== null) {
     throw new AppError(409, 'TASK_ARCHIVED', 'Archived tasks cannot be edited');
   }
+  assertDateOrder(
+    input.startDate !== undefined ? input.startDate : toDateOnly(current.startDate),
+    input.dueDate !== undefined ? input.dueDate : toDateOnly(current.dueDate),
+  );
 
   await prisma.$transaction(async (tx) => {
     const statusId =
@@ -331,7 +447,31 @@ export async function updateTask(
       data.description = input.description?.trim() ? input.description : null;
     }
     if (statusId !== undefined) data.statusId = statusId;
+    if (input.assigneeId !== undefined) {
+      // Historical assignees are retained after access loss. Re-checking only
+      // when the value actually changes avoids blocking edits of other fields.
+      if (input.assigneeId !== current.assigneeId && input.assigneeId !== null) {
+        await assertEligibleAssignee(tx, workspaceId, projectId, input.assigneeId);
+      }
+      data.assigneeId = input.assigneeId;
+    }
+    if (input.priority !== undefined) data.priority = input.priority;
+    if (input.startDate !== undefined) data.startDate = fromDateOnly(input.startDate);
+    if (input.dueDate !== undefined) data.dueDate = fromDateOnly(input.dueDate);
+    if (input.estimate !== undefined) data.estimate = input.estimate;
 
+    const labelIds =
+      input.labelIds === undefined
+        ? undefined
+        : await resolveLabelIds(tx, projectId, input.labelIds);
+
+    // A label-only patch has no scalar fields, and Prisma's updateMany with an
+    // empty data object affects zero rows. Touch `updatedAt` so the same
+    // conditional updateMany still guards label replacement against a
+    // concurrent archive (one atomic guard for every metadata write).
+    if (Object.keys(data).length === 0) {
+      data.updatedAt = new Date();
+    }
     const result = await tx.task.updateMany({
       where: { id: taskId, projectId, archivedAt: null },
       data,
@@ -345,6 +485,10 @@ export async function updateTask(
         throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
       }
       throw new AppError(409, 'TASK_ARCHIVED', 'Archived tasks cannot be edited');
+    }
+
+    if (labelIds !== undefined) {
+      await replaceTaskLabels(tx, taskId, projectId, labelIds);
     }
   });
 
@@ -398,4 +542,51 @@ export function restoreTask(
   actorUserId: string,
 ): Promise<TaskResult> {
   return setArchived(workspaceId, projectId, taskId, actorUserId, false);
+}
+
+export interface TaskMetadataFilters {
+  assigneeId?: string | null;
+  priority?: TaskPriority[];
+  labelId?: string;
+  due?: 'OVERDUE' | 'UPCOMING' | 'NONE';
+}
+
+/**
+ * Pure, allowlisted metadata filter fragment shared with the future task list
+ * (F16) and board (F17). Unknown keys are ignored. The caller owns project/tenant
+ * scoping, pagination, status/search filters, and the reference date.
+ */
+export function buildTaskMetadataWhere(
+  filters: TaskMetadataFilters,
+  options: { referenceDate?: string; projectId?: string } = {},
+): Prisma.TaskWhereInput {
+  const where: Prisma.TaskWhereInput = {};
+
+  if (Object.prototype.hasOwnProperty.call(filters, 'assigneeId')) {
+    where.assigneeId = filters.assigneeId ?? null;
+  }
+
+  if (Array.isArray(filters.priority) && filters.priority.length > 0) {
+    where.priority = { in: filters.priority };
+  }
+
+  if (typeof filters.labelId === 'string' && filters.labelId.length > 0) {
+    where.labels = {
+      some: {
+        labelId: filters.labelId,
+        ...(options.projectId ? { projectId: options.projectId } : {}),
+      },
+    };
+  }
+
+  if (filters.due && options.referenceDate) {
+    const reference = new Date(`${options.referenceDate}T00:00:00.000Z`);
+    if (!Number.isNaN(reference.getTime())) {
+      if (filters.due === 'OVERDUE') where.dueDate = { lt: reference };
+      else if (filters.due === 'UPCOMING') where.dueDate = { gte: reference };
+      else where.dueDate = null;
+    }
+  }
+
+  return where;
 }

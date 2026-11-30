@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { archiveTask, restoreTask } from '@/features/projects/task-api';
 import { getProjectErrorMessage } from '@/features/projects/project-form-utils';
 import { TaskForm } from '@/components/tasks/task-form';
+import { TaskMetaSummary } from '@/components/tasks/task-meta-summary';
 import { TaskStatusControl } from '@/components/tasks/task-status-control';
 import { canWriteTasks, invalidateTaskData } from '@/components/tasks/task-utils';
 import { Button } from '@/components/ui/button';
@@ -170,8 +171,9 @@ export function TaskDetail({
         <CardHeader>
           <CardTitle>Details</CardTitle>
         </CardHeader>
-        <CardContent>
-          <dl className="grid gap-4 sm:grid-cols-3">
+        <CardContent className="space-y-4">
+          <TaskMetaSummary task={task} />
+          <dl className="grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
             <div>
               <dt className="text-xs font-medium text-muted">Reporter</dt>
               <dd className="text-sm text-ink">{task.createdBy.displayName}</dd>

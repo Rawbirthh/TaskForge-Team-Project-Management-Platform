@@ -1,5 +1,28 @@
 import { z } from 'zod';
 
+/** Strict calendar-date string. Rejects impossible dates such as 2026-02-30. */
+export const dateOnlySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+  .refine((value) => {
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }, 'Not a valid calendar date')
+  // MariaDB/MySQL DATE starts at 1000-01-01; reject out-of-range years here
+  // instead of surfacing a database error as a 500.
+  .refine((value) => value >= '1000-01-01' && value <= '9999-12-31', 'Date is out of range');
+
+export const taskPrioritySchema = z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']);
+
+export const estimateSchema = z.number().int().min(0).max(100);
+
+const labelIdSchema = z.string().min(1).max(64);
+
+export const labelIdsSchema = z
+  .array(labelIdSchema)
+  .max(20)
+  .refine((ids) => new Set(ids).size === ids.length, 'Duplicate label IDs');
+
 export const taskParamSchema = z.object({
   workspaceId: z.string().min(1).max(64),
   projectId: z.string().min(1).max(64),
@@ -10,6 +33,12 @@ export const createTaskSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(5000).optional(),
   statusId: z.string().min(1).max(64).optional(),
+  assigneeId: z.string().min(1).max(64).nullable().optional(),
+  priority: taskPrioritySchema.default('MEDIUM'),
+  startDate: dateOnlySchema.nullable().optional(),
+  dueDate: dateOnlySchema.nullable().optional(),
+  estimate: estimateSchema.nullable().optional(),
+  labelIds: labelIdsSchema.optional(),
 });
 
 export const updateTaskSchema = z
@@ -17,6 +46,12 @@ export const updateTaskSchema = z
     title: z.string().trim().min(1).max(200).optional(),
     description: z.string().trim().max(5000).nullable().optional(),
     statusId: z.string().min(1).max(64).optional(),
+    assigneeId: z.string().min(1).max(64).nullable().optional(),
+    priority: taskPrioritySchema.optional(),
+    startDate: dateOnlySchema.nullable().optional(),
+    dueDate: dateOnlySchema.nullable().optional(),
+    estimate: estimateSchema.nullable().optional(),
+    labelIds: labelIdsSchema.optional(),
   })
   .refine((value) => Object.values(value).some((field) => field !== undefined), {
     message: 'At least one task field is required',
@@ -25,3 +60,4 @@ export const updateTaskSchema = z
 export type TaskParamInput = z.infer<typeof taskParamSchema>;
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+export type TaskPriorityInput = z.infer<typeof taskPrioritySchema>;

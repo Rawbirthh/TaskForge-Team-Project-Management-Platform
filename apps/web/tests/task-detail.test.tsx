@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskDetailPage } from '@/pages/task-detail-page';
 import { SelectedWorkspaceProvider } from '@/features/workspaces/selected-workspace-context';
 import { getProject } from '@/features/projects/project-api';
+import { listProjectLabels } from '@/features/projects/project-label-api';
+import { listProjectMembers } from '@/features/projects/project-membership-api';
 import { archiveTask, getTask, restoreTask, updateTask } from '@/features/projects/task-api';
 import { listWorkflowStatuses } from '@/features/projects/workflow-status-api';
 import { ApiError } from '@/lib/api-client';
@@ -28,6 +30,20 @@ vi.mock('@/features/projects/workflow-status-api', () => ({
   listWorkflowStatuses: vi.fn(),
 }));
 
+vi.mock('@/features/projects/project-membership-api', () => ({
+  listProjectMembers: vi.fn(),
+  addProjectMember: vi.fn(),
+  updateProjectMember: vi.fn(),
+  removeProjectMember: vi.fn(),
+}));
+
+vi.mock('@/features/projects/project-label-api', () => ({
+  listProjectLabels: vi.fn(),
+  createProjectLabel: vi.fn(),
+  updateProjectLabel: vi.fn(),
+  deleteProjectLabel: vi.fn(),
+}));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -38,6 +54,8 @@ const updateTaskMock = vi.mocked(updateTask);
 const archiveTaskMock = vi.mocked(archiveTask);
 const restoreTaskMock = vi.mocked(restoreTask);
 const listWorkflowStatusesMock = vi.mocked(listWorkflowStatuses);
+const listProjectMembersMock = vi.mocked(listProjectMembers);
+const listProjectLabelsMock = vi.mocked(listProjectLabels);
 
 function task(overrides: Partial<Task> = {}): Task {
   const base: Task = {
@@ -56,6 +74,16 @@ function task(overrides: Partial<Task> = {}): Task {
       color: '#123456',
     },
     createdBy: { id: 'u1', displayName: 'Ada' },
+    assigneeId: 'u2',
+    assignee: { id: 'u2', displayName: 'Grace' },
+    priority: 'URGENT',
+    startDate: '2026-03-01',
+    dueDate: '2026-03-05',
+    estimate: 5,
+    labels: [
+      { id: 'l1', name: 'Bug', color: '#2563eb' },
+      { id: 'l2', name: 'Design', color: null },
+    ],
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-02T00:00:00.000Z',
@@ -141,6 +169,8 @@ beforeEach(() => {
     },
   ];
   listWorkflowStatusesMock.mockResolvedValue({ items: statuses });
+  listProjectMembersMock.mockResolvedValue({ items: [], page: 1, limit: 50, total: 0 });
+  listProjectLabelsMock.mockResolvedValue({ items: [], page: 1, limit: 50, total: 0 });
   updateTaskMock.mockResolvedValue({ task: task() });
   archiveTaskMock.mockResolvedValue({ task: task({ archivedAt: '2026-01-03T00:00:00.000Z' }) });
   restoreTaskMock.mockResolvedValue({ task: task() });
@@ -248,5 +278,41 @@ describe('task detail page', () => {
     await waitFor(() => {
       expect(updateTaskMock).toHaveBeenCalledWith('ws_1', 'p1', 't1', { statusId: 's3' });
     });
+  });
+
+  it('shows all metadata from the task DTO without extra requests', async () => {
+    renderPage();
+
+    expect(await screen.findByText('Draft the spec')).toBeInTheDocument();
+    expect(screen.getByText('Grace')).toBeInTheDocument();
+    expect(screen.getByText('Urgent')).toBeInTheDocument();
+    expect(screen.getByText('2026-03-01')).toBeInTheDocument();
+    expect(screen.getByText('2026-03-05')).toBeInTheDocument();
+    expect(screen.getByText('5 story points')).toBeInTheDocument();
+    expect(screen.getByText('Bug')).toBeInTheDocument();
+    expect(screen.getByText('Design')).toBeInTheDocument();
+
+    expect(getTaskMock).toHaveBeenCalledTimes(1);
+    expect(getProjectMock).toHaveBeenCalledTimes(1);
+    expect(listProjectLabelsMock).not.toHaveBeenCalled();
+    expect(listProjectMembersMock).not.toHaveBeenCalled();
+  });
+
+  it('shows empty metadata placeholders for an unassigned task with no labels', async () => {
+    getTaskMock.mockResolvedValue({
+      task: task({
+        assigneeId: null,
+        assignee: null,
+        startDate: null,
+        dueDate: null,
+        estimate: null,
+        labels: [],
+      }),
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('Unassigned')).toBeInTheDocument();
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(4);
   });
 });
