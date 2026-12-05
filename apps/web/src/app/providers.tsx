@@ -15,7 +15,7 @@ export function AppProviders({ children }: AppProvidersProps) {
       <AuthProvider>
         <SelectedWorkspaceProvider>{children}</SelectedWorkspaceProvider>
       </AuthProvider>
-      <Toaster position="top-right" richColors closeButton />
+      <Toaster position="top-right" richColors closeButton theme="dark" />
     </QueryClientProvider>
   );
 }

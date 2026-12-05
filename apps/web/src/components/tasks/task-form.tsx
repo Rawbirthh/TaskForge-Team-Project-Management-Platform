@@ -33,7 +33,7 @@ const MEMBERS_LIMIT = 50;
 const LABELS_LIMIT = 50;
 
 const selectClass =
-  'h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-sm focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-70';
+  'h-10 w-full rounded-lg border border-line bg-canvas/40 px-3 text-sm text-ink transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70 shadow-sm focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-70';
 
 function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -287,7 +287,7 @@ export function TaskForm({
               onChange={(event) => setTitle(event.target.value)}
             />
             {fieldErrors.title ? (
-              <p id={titleErrorId} role="alert" className="text-sm text-red-600">
+              <p id={titleErrorId} role="alert" className="text-sm text-danger">
                 {fieldErrors.title}
               </p>
             ) : null}
@@ -299,7 +299,7 @@ export function TaskForm({
             </label>
             <textarea
               id={`${formId}-description`}
-              className="min-h-24 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-sm placeholder:text-muted/70 focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand aria-[invalid=true]:border-red-500"
+              className="min-h-24 w-full rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.02)] transition-colors placeholder:text-subtle focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70 aria-[invalid=true]:border-danger"
               value={description}
               maxLength={DESCRIPTION_MAX}
               rows={4}
@@ -308,7 +308,7 @@ export function TaskForm({
               onChange={(event) => setDescription(event.target.value)}
             />
             {fieldErrors.description ? (
-              <p id={descriptionErrorId} role="alert" className="text-sm text-red-600">
+              <p id={descriptionErrorId} role="alert" className="text-sm text-danger">
                 {fieldErrors.description}
               </p>
             ) : null}
@@ -345,7 +345,7 @@ export function TaskForm({
               </p>
             ) : null}
             {fieldErrors.statusId ? (
-              <p id={statusErrorId} role="alert" className="text-sm text-red-600">
+              <p id={statusErrorId} role="alert" className="text-sm text-danger">
                 {fieldErrors.statusId}
               </p>
             ) : null}
@@ -376,7 +376,7 @@ export function TaskForm({
                 <p className="text-xs text-muted">Members could not be loaded.</p>
               ) : null}
               {fieldErrors.assigneeId ? (
-                <p id={assigneeErrorId} role="alert" className="text-sm text-red-600">
+                <p id={assigneeErrorId} role="alert" className="text-sm text-danger">
                   {fieldErrors.assigneeId}
                 </p>
               ) : null}
@@ -402,7 +402,7 @@ export function TaskForm({
                 ))}
               </select>
               {fieldErrors.priority ? (
-                <p id={priorityErrorId} role="alert" className="text-sm text-red-600">
+                <p id={priorityErrorId} role="alert" className="text-sm text-danger">
                   {fieldErrors.priority}
                 </p>
               ) : null}
@@ -427,7 +427,7 @@ export function TaskForm({
                 onChange={(event) => setStartDate(event.target.value)}
               />
               {fieldErrors.startDate ? (
-                <p id={startDateErrorId} role="alert" className="text-sm text-red-600">
+                <p id={startDateErrorId} role="alert" className="text-sm text-danger">
                   {fieldErrors.startDate}
                 </p>
               ) : null}
@@ -446,7 +446,7 @@ export function TaskForm({
                 onChange={(event) => setDueDate(event.target.value)}
               />
               {fieldErrors.dueDate ? (
-                <p id={dueDateErrorId} role="alert" className="text-sm text-red-600">
+                <p id={dueDateErrorId} role="alert" className="text-sm text-danger">
                   {fieldErrors.dueDate}
                 </p>
               ) : null}
@@ -470,7 +470,7 @@ export function TaskForm({
               />
               <p className="text-xs text-muted">Story points, 0–100.</p>
               {fieldErrors.estimate ? (
-                <p id={estimateErrorId} role="alert" className="text-sm text-red-600">
+                <p id={estimateErrorId} role="alert" className="text-sm text-danger">
                   {fieldErrors.estimate}
                 </p>
               ) : null}
@@ -508,14 +508,14 @@ export function TaskForm({
               </div>
             )}
             {fieldErrors.labelIds ? (
-              <p id={labelsErrorId} role="alert" className="text-sm text-red-600">
+              <p id={labelsErrorId} role="alert" className="text-sm text-danger">
                 {fieldErrors.labelIds}
               </p>
             ) : null}
           </fieldset>
 
           {formError ? (
-            <p id={formErrorId} role="alert" className="text-sm text-red-600">
+            <p id={formErrorId} role="alert" className="text-sm text-danger">
               {formError}
             </p>
           ) : null}

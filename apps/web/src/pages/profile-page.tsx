@@ -232,7 +232,7 @@ export function ProfilePage() {
               </label>
               <select
                 id="timeZone"
-                className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm"
+                className="h-10 w-full rounded-lg border border-line bg-canvas/40 px-3 text-sm text-ink transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
                 value={profileForm.timeZone}
                 onChange={(event) => {
                   setProfileForm((prev) => ({ ...prev, timeZone: event.target.value }));

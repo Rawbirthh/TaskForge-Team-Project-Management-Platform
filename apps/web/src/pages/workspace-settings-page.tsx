@@ -246,7 +246,7 @@ export function WorkspaceSettingsPage() {
                 rows={3}
                 onChange={(event) => setDescription(event.target.value)}
                 disabled={isSaving}
-                className="w-full rounded-md border border-line bg-surface px-2 py-2 text-sm"
+                className="w-full rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink transition-colors placeholder:text-subtle focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
               />
             </div>
             <div className="space-y-1">
@@ -264,7 +264,7 @@ export function WorkspaceSettingsPage() {
               />
               <p className="text-xs text-muted">A public image URL. File upload is added later.</p>
             </div>
-            {settingsError ? <p className="text-danger text-sm">{settingsError}</p> : null}
+            {settingsError ? <p className="text-sm text-danger">{settingsError}</p> : null}
             <Button type="submit" isLoading={isSaving}>
               Save settings
             </Button>
@@ -346,7 +346,7 @@ export function WorkspaceSettingsPage() {
                 value={targetMembershipId}
                 onChange={(event) => setTargetMembershipId(event.target.value)}
                 disabled={isTransferring}
-                className="w-full rounded-md border border-line bg-surface px-2 py-2 text-sm"
+                className="w-full rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink transition-colors placeholder:text-subtle focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
               >
                 <option value="">Select a member…</option>
                 {transferCandidates.map((item) => (
@@ -375,7 +375,7 @@ export function WorkspaceSettingsPage() {
                 data-form-type="other"
               />
             </div>
-            {transferError ? <p className="text-danger text-sm">{transferError}</p> : null}
+            {transferError ? <p className="text-sm text-danger">{transferError}</p> : null}
           </div>
           <DialogFooter>
             <Button

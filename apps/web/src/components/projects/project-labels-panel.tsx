@@ -351,7 +351,7 @@ export function ProjectLabelsPanel({
                   onChange={(event) => setName(event.target.value)}
                 />
                 {fieldErrors.name ? (
-                  <p id={`${formId}-name-error`} role="alert" className="text-sm text-red-600">
+                  <p id={`${formId}-name-error`} role="alert" className="text-sm text-danger">
                     {fieldErrors.name}
                   </p>
                 ) : null}
@@ -371,13 +371,13 @@ export function ProjectLabelsPanel({
                 />
                 <p className="text-xs text-muted">Optional. Use a hex value or a color name.</p>
                 {fieldErrors.color ? (
-                  <p id={`${formId}-color-error`} role="alert" className="text-sm text-red-600">
+                  <p id={`${formId}-color-error`} role="alert" className="text-sm text-danger">
                     {fieldErrors.color}
                   </p>
                 ) : null}
               </div>
               {formError ? (
-                <p id={`${formId}-form-error`} role="alert" className="text-sm text-red-600">
+                <p id={`${formId}-form-error`} role="alert" className="text-sm text-danger">
                   {formError}
                 </p>
               ) : null}

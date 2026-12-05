@@ -17,7 +17,7 @@ interface ProjectFormProps {
 function FieldError({ id, message }: { id: string; message: string | undefined }) {
   if (!message) return null;
   return (
-    <p id={id} className="mt-1 text-xs text-red-700">
+    <p id={id} className="mt-1 text-xs text-danger">
       {message}
     </p>
   );
@@ -45,14 +45,14 @@ export function ProjectForm({
   }
 
   const selectClass =
-    'h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+    'h-10 w-full rounded-lg border border-line bg-canvas/40 px-3 text-sm text-ink transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70 disabled:cursor-not-allowed disabled:opacity-70 aria-[invalid=true]:border-danger';
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+          className="rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger"
         >
           {error}
         </p>
@@ -106,7 +106,7 @@ export function ProjectForm({
           aria-invalid={Boolean(fieldErrors.description)}
           aria-describedby={fieldErrors.description ? 'project-description-error' : undefined}
           onChange={(event) => update('description', event.target.value)}
-          className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-70"
+          className="w-full rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink transition-colors placeholder:text-subtle focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70 disabled:cursor-not-allowed disabled:opacity-70 aria-[invalid=true]:border-danger"
         />
         <FieldError id="project-description-error" message={fieldErrors.description} />
       </div>

@@ -81,7 +81,7 @@ export function RegisterPage() {
                 autoComplete="new-password"
               />
             </div>
-            {error ? <p className="text-sm text-red-600">{error}</p> : null}
+            {error ? <p className="text-sm text-danger">{error}</p> : null}
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? 'Creating account...' : 'Register'}
             </Button>

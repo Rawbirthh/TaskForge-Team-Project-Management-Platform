@@ -1,11 +1,11 @@
 import {
   ArrowRight,
   CheckCircle2,
-  CircleDashed,
-  Database,
-  Layers,
-  LockKeyhole,
-  Server,
+  FolderKanban,
+  ListTodo,
+  ShieldCheck,
+  Sparkles,
+  Users,
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -16,59 +16,51 @@ import { ApiStatusCard } from '@/features/foundation/api-status-card';
 import { listWorkspaces } from '@/features/workspaces/workspace-api';
 import { SetupCommandsDialog } from '@/features/foundation/setup-commands-dialog';
 
-type FoundationStatus = 'ready' | 'configured' | 'next';
-
-const statusMeta: Record<
-  FoundationStatus,
-  { label: string; variant: 'success' | 'info' | 'warning' }
-> = {
-  ready: { label: 'Ready', variant: 'success' },
-  configured: { label: 'Configured', variant: 'info' },
-  next: { label: 'Next', variant: 'warning' },
-};
-
-const foundationItems: Array<{
-  icon: typeof Server;
-  title: string;
-  description: string;
-  status: FoundationStatus;
-}> = [
+const readyItems = [
   {
-    icon: Server,
-    title: 'API foundation',
-    description:
-      'Express 5 with Zod-validated configuration, CORS allowlist, Helmet, rate limiting, request IDs, and health/readiness endpoints.',
-    status: 'ready',
+    title: 'Accounts and sessions',
+    description: 'Short-lived access tokens, rotating refresh cookies, and revocable sessions.',
   },
   {
-    icon: Database,
-    title: 'MySQL + Prisma',
-    description:
-      'Prisma 7 schema, initial migration, and idempotent seed. Apply it locally with pnpm db:migrate after creating the database.',
-    status: 'configured',
+    title: 'Workspaces and roles',
+    description: 'Owners, admins, and members with server-side authorization on every request.',
   },
   {
-    icon: Layers,
-    title: 'React foundation',
-    description:
-      'React Router, TanStack Query, Tailwind design tokens, typed API client, and accessible shared primitives.',
-    status: 'ready',
+    title: 'Projects and lifecycle',
+    description: 'Create projects, set visibility, track dates, and archive or restore work.',
   },
   {
-    icon: LockKeyhole,
-    title: 'Authentication',
-    description:
-      'Feature 5 adds accounts, short-lived JWT access tokens, rotating refresh cookies, and server-side sessions.',
-    status: 'next',
+    title: 'Tasks and workflow statuses',
+    description: 'Assign owners, set priorities and due dates, and move work through statuses.',
+  },
+  {
+    title: 'Task list, filters, and sorting',
+    description: 'Search and filter tasks by status, assignee, priority, label, or due date.',
   },
 ];
 
-const outOfScope = [
-  'Sign-in and registration screens',
-  'Workspace, project, and task data',
-  'Kanban board and drag-and-drop',
-  'Socket.IO realtime events',
-  'S3 uploads and background jobs',
+const quickLinks = [
+  {
+    icon: FolderKanban,
+    title: 'Projects',
+    description: 'Browse the projects in this workspace and open one to see its tasks.',
+    to: '/app/projects',
+    action: 'View projects',
+  },
+  {
+    icon: ListTodo,
+    title: 'Task planning',
+    description: 'Open a project to create tasks and manage their workflow statuses.',
+    to: '/app/projects',
+    action: 'Go to projects',
+  },
+  {
+    icon: Users,
+    title: 'Team access',
+    description: 'Invite teammates and manage workspace membership and roles.',
+    to: '/app',
+    action: 'Manage team',
+  },
 ];
 
 export function DashboardPage() {
@@ -79,12 +71,17 @@ export function DashboardPage() {
   return (
     <div className="space-y-8">
       {workspaces && workspaces.items.length === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Create your first workspace</CardTitle>
-            <CardDescription>
-              You do not have any workspaces yet. Create one to start organizing projects and teams.
-            </CardDescription>
+        <Card className="border-brand/25 bg-brand-soft/40">
+          <CardHeader className="flex-row items-start gap-4">
+            <span className="grid size-10 place-items-center rounded-xl bg-brand-strong/20 text-brand">
+              <Sparkles className="size-5" aria-hidden="true" />
+            </span>
+            <div className="space-y-1">
+              <CardTitle>Create your first workspace</CardTitle>
+              <CardDescription>
+                Workspaces keep projects, tasks, and teammates organized. Create one to get started.
+              </CardDescription>
+            </div>
           </CardHeader>
           <CardContent>
             <Link
@@ -92,6 +89,7 @@ export function DashboardPage() {
               className={buttonVariants({ variant: 'primary', size: 'sm', className: 'w-fit' })}
             >
               Create workspace
+              <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </CardContent>
         </Card>
@@ -102,8 +100,8 @@ export function DashboardPage() {
           <p className="text-sm font-medium text-muted">Workspace</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">Dashboard</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-            The application shell, API client, and server-state layer are in place. Product features
-            land in dependency order.
+            Plan projects, create tasks, and keep your team aligned. Everything here is scoped to
+            the workspace selected in the header.
           </p>
         </div>
         <SetupCommandsDialog />
@@ -113,91 +111,64 @@ export function DashboardPage() {
         <ApiStatusCard />
 
         <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Foundation status</CardTitle>
-            <CardDescription>What is in place now, and what the next feature adds.</CardDescription>
+          <CardHeader className="flex-row items-start justify-between gap-3">
+            <div className="space-y-1.5">
+              <CardTitle>What is ready</CardTitle>
+              <CardDescription>Product capabilities available in this workspace.</CardDescription>
+            </div>
+            <Badge variant="success">Live</Badge>
           </CardHeader>
           <CardContent>
             <ul className="divide-y divide-line">
-              {foundationItems.map((item) => {
-                const Icon = item.icon;
-                const meta = statusMeta[item.status];
-
-                return (
-                  <li key={item.title} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-                    <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-surface-muted text-muted">
-                      <Icon className="size-4" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-medium text-ink">{item.title}</p>
-                        <Badge variant={meta.variant}>{meta.label}</Badge>
-                      </div>
-                      <p className="mt-1 text-sm leading-6 text-muted">{item.description}</p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-3">
-              <CardTitle>Next: authentication</CardTitle>
-              <Badge variant="warning">Feature 5</Badge>
-            </div>
-            <CardDescription>
-              Secure accounts and sessions come before workspace data. The API will issue a
-              short-lived access token in memory and a rotating refresh token in an HttpOnly cookie.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <ul className="space-y-2 text-sm text-muted">
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
-                Server-side session records with refresh-token hashes
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
-                Rotation with reuse detection and immediate revocation
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
-                Registration, login, logout, and password reset flows
-              </li>
-            </ul>
-            <Link
-              to="/"
-              className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'w-fit' })}
-            >
-              Back to overview
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Intentionally not here yet</CardTitle>
-            <CardDescription>
-              This foundation avoids placeholder business data and half-built flows.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-2">
-              {outOfScope.map((item) => (
-                <li key={item} className="flex items-center gap-2 text-sm text-muted">
-                  <CircleDashed className="size-4 shrink-0 text-muted/60" aria-hidden="true" />
-                  {item}
+              {readyItems.map((item) => (
+                <li key={item.title} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-ink">{item.title}</p>
+                    <p className="mt-0.5 text-sm leading-6 text-muted">{item.description}</p>
+                  </div>
                 </li>
               ))}
             </ul>
           </CardContent>
         </Card>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-3">
+        {quickLinks.map((link) => {
+          const Icon = link.icon;
+          return (
+            <Card key={link.title} className="group flex flex-col">
+              <CardHeader>
+                <span className="grid size-10 place-items-center rounded-lg border border-line bg-surface-muted text-brand">
+                  <Icon className="size-5" aria-hidden="true" />
+                </span>
+                <CardTitle className="mt-2">{link.title}</CardTitle>
+                <CardDescription>{link.description}</CardDescription>
+              </CardHeader>
+              <CardContent className="mt-auto">
+                <Link
+                  to={link.to}
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-brand transition-colors hover:text-ink"
+                >
+                  {link.action}
+                  <ArrowRight
+                    className="size-4 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      <div className="flex items-start gap-3 rounded-xl border border-line bg-surface/50 p-4 text-sm text-muted">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
+        <p>
+          The API and committed MySQL data are the source of truth. Every request is authorized on
+          the server against your current workspace membership.
+        </p>
       </div>
     </div>
   );

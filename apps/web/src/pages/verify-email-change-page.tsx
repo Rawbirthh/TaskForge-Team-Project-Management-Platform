@@ -38,7 +38,7 @@ export function VerifyEmailChangePage() {
         </CardHeader>
         <CardContent>
           {status === 'loading' ? <LoadingState label="Verifying..." /> : null}
-          {status === 'success' ? <p className="text-sm text-green-700">{message}</p> : null}
+          {status === 'success' ? <p className="text-sm text-success">{message}</p> : null}
           {status === 'error' ? (
             <ErrorState title="Verification failed" description={message} />
           ) : null}

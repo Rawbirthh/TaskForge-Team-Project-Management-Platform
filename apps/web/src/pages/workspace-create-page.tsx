@@ -103,7 +103,7 @@ export function WorkspaceCreatePage() {
                 disabled={isSubmitting}
               />
               {nameError ? (
-                <p id="workspace-name-error" className="text-danger text-sm">
+                <p id="workspace-name-error" className="text-sm text-danger">
                   {nameError}
                 </p>
               ) : null}
@@ -123,7 +123,7 @@ export function WorkspaceCreatePage() {
                 disabled={isSubmitting}
               />
               {slugError ? (
-                <p id="workspace-slug-error" className="text-danger text-sm">
+                <p id="workspace-slug-error" className="text-sm text-danger">
                   {slugError}
                 </p>
               ) : null}
@@ -133,7 +133,7 @@ export function WorkspaceCreatePage() {
             </div>
 
             {formError ? (
-              <p role="alert" className="text-danger text-sm">
+              <p role="alert" className="text-sm text-danger">
                 {formError}
               </p>
             ) : null}

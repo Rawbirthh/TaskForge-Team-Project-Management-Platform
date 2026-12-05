@@ -116,7 +116,7 @@ export function TaskStatusControl({
       </label>
       <select
         id={selectId}
-        className="h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-sm focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-70"
+        className="h-10 rounded-lg border border-line bg-canvas/40 px-3 text-sm text-ink shadow-sm transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand focus-visible:outline-brand/70 disabled:cursor-not-allowed disabled:opacity-70"
         value={selectedStatusId}
         disabled={isDisabled}
         aria-invalid={fieldError ? true : undefined}
@@ -140,7 +140,7 @@ export function TaskStatusControl({
         <p className="text-xs text-muted">Statuses could not be loaded. Try again later.</p>
       ) : null}
       {fieldError ? (
-        <p id={errorId} role="alert" className="text-xs text-red-600">
+        <p id={errorId} role="alert" className="text-xs text-danger">
           {fieldError}
         </p>
       ) : null}

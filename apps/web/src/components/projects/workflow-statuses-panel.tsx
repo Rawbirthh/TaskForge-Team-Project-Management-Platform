@@ -297,7 +297,7 @@ export function WorkflowStatusesPanel({
                   </label>
                   <input
                     id="ws-key"
-                    className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink transition-colors placeholder:text-subtle focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
                     value={form.key}
                     onChange={(e) => setForm((f) => ({ ...f, key: e.target.value }))}
                     placeholder="e.g. BLOCKED"
@@ -310,7 +310,7 @@ export function WorkflowStatusesPanel({
                 </label>
                 <input
                   id="ws-name"
-                  className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink transition-colors placeholder:text-subtle focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 />
@@ -321,7 +321,7 @@ export function WorkflowStatusesPanel({
                 </label>
                 <select
                   id="ws-category"
-                  className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink transition-colors placeholder:text-subtle focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
                   value={form.category}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, category: e.target.value as WorkflowStatusCategory }))
@@ -340,7 +340,7 @@ export function WorkflowStatusesPanel({
                 </label>
                 <input
                   id="ws-color"
-                  className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink transition-colors placeholder:text-subtle focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
                   value={form.color ?? ''}
                   onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
                   placeholder="#3b82f6"
@@ -359,7 +359,7 @@ export function WorkflowStatusesPanel({
                   </label>
                 </div>
               ) : null}
-              {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
+              {formError ? <p className="text-sm text-danger">{formError}</p> : null}
             </div>
             <DialogFooter>
               <Button variant="secondary" onClick={() => setDialogOpen(false)}>

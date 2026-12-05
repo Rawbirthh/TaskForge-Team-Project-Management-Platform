@@ -15,7 +15,7 @@ export function LoadingState({ label = 'Loading…', className }: LoadingStatePr
       aria-live="polite"
       className={cn('flex items-center gap-3 text-sm text-muted', className)}
     >
-      <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+      <LoaderCircle className="size-4 animate-spin text-brand" aria-hidden="true" />
       <span>{label}</span>
     </div>
   );
@@ -38,7 +38,7 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        'flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800',
+        'flex flex-col gap-3 rounded-lg border border-danger/30 bg-danger/10 p-4 text-sm text-danger',
         className,
       )}
     >
@@ -46,7 +46,7 @@ export function ErrorState({
         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <div className="space-y-1">
           <p className="font-medium">{title}</p>
-          <p className="text-red-700">{description}</p>
+          <p className="text-danger/80">{description}</p>
         </div>
       </div>
       {onRetry ? (
@@ -69,11 +69,11 @@ export function EmptyState({ title, description, action, className }: EmptyState
   return (
     <div
       className={cn(
-        'flex flex-col items-center gap-3 rounded-lg border border-dashed border-line bg-surface-muted/50 p-8 text-center',
+        'flex flex-col items-center gap-3 rounded-lg border border-dashed border-line bg-surface/40 p-8 text-center',
         className,
       )}
     >
-      <span className="grid size-10 place-items-center rounded-full bg-surface text-muted shadow-sm">
+      <span className="grid size-10 place-items-center rounded-full border border-line bg-surface-muted text-brand">
         <Inbox className="size-5" aria-hidden="true" />
       </span>
       <div className="space-y-1">

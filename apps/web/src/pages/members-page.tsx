@@ -206,7 +206,7 @@ export function MembersPage() {
                   setRoleFilter(event.target.value);
                   setMemberPage(1);
                 }}
-                className="rounded-md border border-line bg-surface px-2 py-2 text-sm"
+                className="rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
               >
                 <option value="">All roles</option>
                 <option value="OWNER">Owner</option>
@@ -226,7 +226,7 @@ export function MembersPage() {
                   setStatusFilter(event.target.value);
                   setMemberPage(1);
                 }}
-                className="rounded-md border border-line bg-surface px-2 py-2 text-sm"
+                className="rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
               >
                 <option value="">All statuses</option>
                 <option value="ACTIVE">Active</option>
@@ -360,7 +360,7 @@ export function MembersPage() {
                   value={inviteRole}
                   onChange={(e) => setInviteRole(e.target.value as 'ADMIN' | 'MEMBER' | 'GUEST')}
                   disabled={isInviting}
-                  className="rounded-md border border-line bg-surface px-2 py-2 text-sm"
+                  className="rounded-lg border border-line bg-canvas/40 px-3 py-2 text-sm text-ink transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
                 >
                   <option value="ADMIN">Admin</option>
                   <option value="MEMBER">Member</option>
@@ -371,7 +371,7 @@ export function MembersPage() {
                 Invite
               </Button>
             </form>
-            {inviteError ? <p className="text-danger text-sm">{inviteError}</p> : null}
+            {inviteError ? <p className="text-sm text-danger">{inviteError}</p> : null}
           </CardContent>
         </Card>
       ) : null}

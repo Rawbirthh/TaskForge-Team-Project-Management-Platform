@@ -17,7 +17,7 @@ export function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         sideOffset={sideOffset}
         className={cn(
-          'z-50 min-w-48 rounded-lg border border-line bg-surface p-1 shadow-lg focus:outline-none',
+          'z-50 min-w-48 rounded-lg border border-line bg-elevated p-1 shadow-xl shadow-black/50 focus:outline-none',
           className,
         )}
         {...props}
@@ -36,7 +36,7 @@ export function DropdownMenuItem({ className, inset, ...props }: DropdownMenuIte
   return (
     <DropdownMenuPrimitive.Item
       className={cn(
-        'relative flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink transition-colors outline-none select-none focus:bg-surface-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        'relative flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink transition-colors outline-none select-none focus:bg-brand/15 focus:text-ink data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         inset && 'pl-8',
         className,
       )}
@@ -52,7 +52,7 @@ export function DropdownMenuLabel({
   return (
     <DropdownMenuPrimitive.Label
       className={cn(
-        'px-2 py-1.5 text-xs font-semibold tracking-wide text-muted uppercase',
+        'px-2 py-1.5 text-xs font-semibold tracking-wide text-subtle uppercase',
         className,
       )}
       {...props}

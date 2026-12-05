@@ -1,13 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import {
-  ChevronDown,
-  FolderKanban,
-  LayoutDashboard,
-  ListTodo,
-  Menu,
-  Settings,
-  ShieldCheck,
-} from 'lucide-react';
+import { ChevronDown, FolderKanban, LayoutDashboard, ListTodo, Menu, Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '@/features/auth/auth-context';
@@ -78,7 +70,7 @@ export function AppShell() {
         <button
           type="button"
           aria-label="Close navigation"
-          className="fixed inset-0 z-30 bg-slate-950/30 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-sm lg:hidden"
           onClick={() => setIsNavOpen(false)}
         />
       ) : null}
@@ -88,15 +80,20 @@ export function AppShell() {
           id="app-sidebar"
           aria-label="Main navigation"
           className={cn(
-            'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-line bg-surface transition-transform lg:static lg:translate-x-0',
+            'fixed inset-y-0 left-0 z-40 flex w-64 flex-col overflow-hidden border-r border-line bg-sidebar transition-transform lg:static lg:translate-x-0',
             isNavOpen ? 'translate-x-0' : '-translate-x-full',
           )}
         >
-          <div className="flex h-16 items-center border-b border-line px-5">
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(28rem_16rem_at_35%_0%,rgba(124,58,237,0.22),transparent_70%)]"
+            aria-hidden="true"
+          />
+
+          <div className="relative flex h-16 items-center border-b border-line px-5">
             <Brand />
           </div>
 
-          <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Workspace">
+          <nav className="relative flex-1 space-y-1 px-3 py-4" aria-label="Workspace">
             {navItems.map((item) => {
               const Icon = item.icon;
 
@@ -111,8 +108,8 @@ export function AppShell() {
                       cn(
                         'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                         isActive
-                          ? 'bg-brand-soft text-brand'
-                          : 'text-muted hover:bg-surface-muted hover:text-ink',
+                          ? 'bg-brand/15 text-brand ring-1 ring-brand/20 ring-inset'
+                          : 'text-muted hover:bg-surface-muted/70 hover:text-ink',
                       )
                     }
                   >
@@ -126,7 +123,7 @@ export function AppShell() {
                 <span
                   key={item.label}
                   aria-disabled="true"
-                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted/60"
+                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-subtle"
                 >
                   <Icon className="size-4" aria-hidden="true" />
                   <span>{item.label}</span>
@@ -138,21 +135,13 @@ export function AppShell() {
             })}
           </nav>
 
-          <div className="border-t border-line p-4">
-            <div className="flex items-start gap-3 rounded-lg bg-surface-muted/60 p-3">
-              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
-              <div className="space-y-1">
-                <p className="text-xs font-semibold text-ink">Secure foundation</p>
-                <p className="text-xs leading-5 text-muted">
-                  Auth, workspaces, and projects are added in dependency order.
-                </p>
-              </div>
-            </div>
+          <div className="relative border-t border-line p-4">
+            <p className="text-xs leading-5 text-subtle">TaskForge · Plan work, ship together.</p>
           </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:px-8">
+          <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-canvas/80 px-4 backdrop-blur-xl lg:px-8">
             <Button
               variant="ghost"
               size="icon"
@@ -167,14 +156,10 @@ export function AppShell() {
 
             <WorkspaceSwitcher />
 
-            <Badge variant="info" className="hidden sm:inline-flex">
-              Foundation
-            </Badge>
-
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="gap-2 px-2">
-                  <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
+                  <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-brand to-brand-strong text-xs font-semibold text-white ring-1 ring-white/10">
                     TF
                   </span>
                   <span className="hidden text-sm font-medium sm:inline">Account</span>
@@ -198,7 +183,7 @@ export function AppShell() {
           </header>
 
           <main id="main-content" className="min-w-0 flex-1">
-            <div className="mx-auto w-full max-w-6xl px-4 py-8 lg:px-8 lg:py-10">
+            <div className="mx-auto w-full max-w-7xl px-4 py-8 lg:px-8 lg:py-10">
               <Outlet />
             </div>
           </main>

@@ -12,7 +12,7 @@ export function PublicLayout() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas/75 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 lg:px-8">
           <Brand />
           <nav className="flex items-center gap-2" aria-label="Primary">
@@ -33,10 +33,10 @@ export function PublicLayout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-line bg-surface">
+      <footer className="border-t border-line bg-sidebar">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between lg:px-8">
-          <p>TaskForge foundation — Express, MySQL, Prisma, and React.</p>
-          <p>Features ship in dependency order from the product overview.</p>
+          <p>TaskForge — plan work, ship together.</p>
+          <p>Built for small teams that care about the details.</p>
         </div>
       </footer>
     </div>

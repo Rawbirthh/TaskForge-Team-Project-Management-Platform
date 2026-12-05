@@ -123,7 +123,7 @@ export function ProjectsPage() {
                 id="status-filter"
                 value={status ?? ''}
                 onChange={(event) => updateParams({ status: event.target.value, page: undefined })}
-                className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink"
+                className="h-10 w-full rounded-lg border border-line bg-canvas/40 px-3 text-sm text-ink transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
               >
                 <option value="">All statuses</option>
                 {STATUSES.map((value) => (
@@ -146,7 +146,7 @@ export function ProjectsPage() {
                 onChange={(event) =>
                   updateParams({ visibility: event.target.value, page: undefined })
                 }
-                className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink"
+                className="h-10 w-full rounded-lg border border-line bg-canvas/40 px-3 text-sm text-ink transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
               >
                 <option value="">All visibility</option>
                 {VISIBILITIES.map((value) => (

@@ -44,7 +44,7 @@ export function VerifyEmailPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {message ? <p className="text-sm text-muted">{message}</p> : null}
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
+          {error ? <p className="text-sm text-danger">{error}</p> : null}
           {!token ? <p className="text-sm text-muted">Missing verification token.</p> : null}
           {token && !message ? (
             <Button type="button" onClick={() => void verify()} disabled={isSubmitting}>
