@@ -364,5 +364,6 @@ model Task {
   @@index([projectId, assigneeId])
   @@index([projectId, priority])
   @@index([projectId, dueDate])
+  @@index([projectId, archivedAt, updatedAt, id])
   @@map("tasks")
 }

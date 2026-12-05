@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildTaskMetadataWhere } from '../src/services/task.service.js';
+import { buildTaskMetadataWhere, escapeLikePattern } from '../src/services/task.service.js';
+import { todayInTimeZone } from '../src/lib/calendar-date.js';
 
 describe('buildTaskMetadataWhere (Feature 15 shared filter logic)', () => {
   it('T23: ignores unknown keys and empty values', () => {
@@ -54,5 +55,32 @@ describe('buildTaskMetadataWhere (Feature 15 shared filter logic)', () => {
       labels: { some: { labelId: 'label-1', projectId: 'project-1' } },
       dueDate: null,
     });
+  });
+});
+
+describe('task list helpers (Feature 16)', () => {
+  it('escapes LIKE metacharacters without changing plain text', () => {
+    expect(escapeLikePattern('plain text')).toBe('plain text');
+    expect(escapeLikePattern('100%')).toBe('100\\%');
+    expect(escapeLikePattern('a_b')).toBe('a\\_b');
+    expect(escapeLikePattern('a\\b')).toBe('a\\\\b');
+    expect(escapeLikePattern('%_\\')).toBe('\\%\\_\\\\');
+  });
+
+  it('derives the calendar date in the given time zone', () => {
+    const instant = new Date('2026-06-01T12:00:00.000Z');
+    expect(todayInTimeZone('UTC', instant)).toBe('2026-06-01');
+    // UTC+14 is already the next calendar day.
+    expect(todayInTimeZone('Pacific/Kiritimati', instant)).toBe('2026-06-02');
+    // UTC-11 is still the previous calendar day.
+    expect(todayInTimeZone('Pacific/Midway', instant)).toBe('2026-06-01');
+    expect(todayInTimeZone('Pacific/Midway', new Date('2026-06-01T02:00:00.000Z'))).toBe(
+      '2026-05-31',
+    );
+  });
+
+  it('falls back to UTC for an invalid time zone', () => {
+    const instant = new Date('2026-06-01T12:00:00.000Z');
+    expect(todayInTimeZone('Not/AZone', instant)).toBe('2026-06-01');
   });
 });

@@ -73,3 +73,34 @@ export interface UpdateTaskInput {
   estimate?: number | null | undefined;
   labelIds?: string[] | undefined;
 }
+
+/** List view DTO: the detail DTO minus the heavy `description` field. */
+export type TaskListItem = Omit<Task, 'description'>;
+
+export type TaskListSort = 'createdAt' | 'updatedAt' | 'dueDate' | 'priority' | 'key';
+export type TaskListDirection = 'asc' | 'desc';
+export type TaskArchivedFilter = 'ACTIVE' | 'ARCHIVED' | 'ALL';
+export type TaskDueFilter = 'OVERDUE' | 'UPCOMING' | 'NONE';
+
+/** Query state for the project task list. Single-value filters (Feature 16). */
+export interface TaskListFilters {
+  page?: number | undefined;
+  limit?: number | undefined;
+  q?: string | undefined;
+  statusId?: string | undefined;
+  /** A user id, or the literal `UNASSIGNED` for tasks without an assignee. */
+  assigneeId?: string | undefined;
+  priority?: TaskPriority | undefined;
+  labelId?: string | undefined;
+  due?: TaskDueFilter | undefined;
+  archived?: TaskArchivedFilter | undefined;
+  sort?: TaskListSort | undefined;
+  direction?: TaskListDirection | undefined;
+}
+
+export interface TaskListResponse {
+  items: TaskListItem[];
+  page: number;
+  limit: number;
+  total: number;
+}

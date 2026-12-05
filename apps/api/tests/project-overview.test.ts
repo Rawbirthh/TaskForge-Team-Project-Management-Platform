@@ -86,7 +86,7 @@ async function addWorkspaceMember(
 }
 
 describe('project overview (Feature 12)', () => {
-  it('T1/T2/T8: returns project, access, member summary, and unavailable task summary', async () => {
+  it('T1/T2/T8: returns project, access, member summary, and task summary', async () => {
     const owner = await register('ov-owner@example.com');
     const ws = await createWorkspace(owner.accessToken);
     const projRes = await postProject(owner.accessToken, ws.id, {
@@ -106,7 +106,7 @@ describe('project overview (Feature 12)', () => {
       removedTotal: 0,
     });
     expect(res.body.data.overview.taskSummary).toEqual({
-      available: false,
+      available: true,
       total: 0,
       byStatus: {},
       overdue: 0,

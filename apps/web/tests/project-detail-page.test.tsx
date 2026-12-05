@@ -111,11 +111,11 @@ beforeEach(() => {
         removedTotal: 0,
       },
       taskSummary: {
-        available: false,
-        total: 0,
-        byStatus: {},
-        overdue: 0,
-        dueSoon: 0,
+        available: true,
+        total: 3,
+        byStatus: { BACKLOG: 2, DONE: 1 },
+        overdue: 1,
+        dueSoon: 1,
       },
       lastUpdatedAt: '2026-01-02T00:00:00.000Z',
     },
@@ -194,7 +194,7 @@ describe('project detail page', () => {
           removedTotal: 0,
         },
         taskSummary: {
-          available: false,
+          available: true,
           total: 0,
           byStatus: {},
           overdue: 0,
@@ -234,7 +234,7 @@ describe('project detail page', () => {
           removedTotal: 0,
         },
         taskSummary: {
-          available: false,
+          available: true,
           total: 0,
           byStatus: {},
           overdue: 0,
@@ -249,6 +249,51 @@ describe('project detail page', () => {
     expect(await screen.findByText('This project is archived and read-only.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Restore project' }));
     await waitFor(() => expect(restoreProjectMock).toHaveBeenCalledWith('ws_1', 'p1'));
+  });
+
+  it('links to the task list and renders real task summary counts', async () => {
+    getProjectOverviewMock.mockResolvedValue({
+      overview: {
+        project: project(),
+        access: {
+          workspaceRole: 'OWNER',
+          projectRole: 'MANAGER',
+          canRead: true,
+          canManageProject: true,
+          canManageMembers: true,
+        },
+        memberSummary: {
+          activeTotal: 1,
+          byRole: { MANAGER: 1, CONTRIBUTOR: 0, VIEWER: 0 },
+          removedTotal: 0,
+        },
+        taskSummary: {
+          available: true,
+          total: 5,
+          byStatus: { BACKLOG: 3, DONE: 2 },
+          overdue: 1,
+          dueSoon: 2,
+        },
+        lastUpdatedAt: '2026-01-02T00:00:00.000Z',
+      },
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('5 active tasks')).toBeInTheDocument();
+    expect(screen.getByText('1 overdue')).toBeInTheDocument();
+    expect(screen.getByText('2 due soon')).toBeInTheDocument();
+    expect(screen.getByText('BACKLOG: 3')).toBeInTheDocument();
+    expect(screen.getByText('DONE: 2')).toBeInTheDocument();
+    expect(screen.queryByText('Tasks are not available yet.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Task list (coming soon)')).not.toBeInTheDocument();
+
+    const listLink = screen.getByRole('link', { name: 'Task list' });
+    expect(listLink).toHaveAttribute('href', '/app/projects/p1/tasks?workspaceId=ws_1');
+    expect(screen.getByRole('link', { name: 'View all tasks' })).toHaveAttribute(
+      'href',
+      '/app/projects/p1/tasks?workspaceId=ws_1',
+    );
   });
 
   it('saves details with calendar-date strings and shows API field errors', async () => {

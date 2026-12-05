@@ -1,8 +1,43 @@
 import { apiRequest } from '@/lib/api-client';
-import type { CreateTaskInput, Task, UpdateTaskInput } from '@/types/task';
+import type {
+  CreateTaskInput,
+  Task,
+  TaskListFilters,
+  TaskListResponse,
+  UpdateTaskInput,
+} from '@/types/task';
 
 function taskPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projects/${projectId}/tasks`;
+}
+
+/**
+ * Bounded list request. Pagination, archived scope, sort, and direction always
+ * have safe defaults; empty filter values are omitted so the API applies its
+ * own defaults. The API caps `limit` at 50.
+ */
+export function listTasks(
+  workspaceId: string,
+  projectId: string,
+  filters: TaskListFilters = {},
+): Promise<TaskListResponse> {
+  const params = new URLSearchParams({
+    page: String(filters.page ?? 1),
+    limit: String(filters.limit ?? 20),
+    archived: filters.archived ?? 'ACTIVE',
+    sort: filters.sort ?? 'updatedAt',
+    direction: filters.direction ?? 'desc',
+  });
+
+  const q = filters.q?.trim();
+  if (q) params.set('q', q);
+  if (filters.statusId) params.set('statusId', filters.statusId);
+  if (filters.assigneeId) params.set('assigneeId', filters.assigneeId);
+  if (filters.priority) params.set('priority', filters.priority);
+  if (filters.labelId) params.set('labelId', filters.labelId);
+  if (filters.due) params.set('due', filters.due);
+
+  return apiRequest<TaskListResponse>(`${taskPath(workspaceId, projectId)}?${params.toString()}`);
 }
 
 export function getTask(

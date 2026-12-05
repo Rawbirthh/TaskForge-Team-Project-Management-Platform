@@ -1,10 +1,10 @@
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
 import { TASK_PRIORITY_LABELS, TASK_PRIORITY_VARIANTS } from '@/components/tasks/task-priority';
-import type { Task } from '@/types/task';
+import type { TaskListItem } from '@/types/task';
 
 interface TaskMetaSummaryProps {
-  task: Task;
+  task: TaskListItem;
   className?: string;
 }
 

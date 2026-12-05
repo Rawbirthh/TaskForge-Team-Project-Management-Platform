@@ -57,7 +57,34 @@ export const updateTaskSchema = z
     message: 'At least one task field is required',
   });
 
+export const taskListSortSchema = z.enum(['createdAt', 'updatedAt', 'dueDate', 'priority', 'key']);
+export const taskListDirectionSchema = z.enum(['asc', 'desc']);
+export const taskArchivedFilterSchema = z.enum(['ACTIVE', 'ARCHIVED', 'ALL']);
+export const taskDueFilterSchema = z.enum(['OVERDUE', 'UPCOMING', 'NONE']);
+
+/**
+ * Task list query. Filters are single-value for Feature 16; multi-select is
+ * deferred. Zod strips unknown keys and rejects repeated filter values, which
+ * keeps the server-side filter surface small and explicit.
+ */
+export const taskListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  q: z.string().trim().min(1).max(100).optional(),
+  statusId: z.string().min(1).max(64).optional(),
+  assigneeId: z.union([z.literal('UNASSIGNED'), z.string().min(1).max(64)]).optional(),
+  priority: taskPrioritySchema.optional(),
+  labelId: z.string().min(1).max(64).optional(),
+  due: taskDueFilterSchema.optional(),
+  archived: taskArchivedFilterSchema.default('ACTIVE'),
+  sort: taskListSortSchema.default('updatedAt'),
+  direction: taskListDirectionSchema.default('desc'),
+});
+
 export type TaskParamInput = z.infer<typeof taskParamSchema>;
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export type TaskPriorityInput = z.infer<typeof taskPrioritySchema>;
+export type TaskListQueryInput = z.infer<typeof taskListQuerySchema>;
+export type TaskListSort = z.infer<typeof taskListSortSchema>;
+export type TaskListDirection = z.infer<typeof taskListDirectionSchema>;

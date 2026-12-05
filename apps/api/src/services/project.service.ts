@@ -15,6 +15,7 @@ import type {
   ProjectListQueryInput,
   UpdateProjectInput,
 } from '../schemas/project.schemas.js';
+import { todayInTimeZone } from '../lib/calendar-date.js';
 
 const projectSelect = {
   id: true,
@@ -638,7 +639,7 @@ export async function getProjectOverview(
     throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
   }
 
-  const [activeGroups, removedTotal] = await Promise.all([
+  const [activeGroups, removedTotal, actor] = await Promise.all([
     prisma.projectMembership.groupBy({
       by: ['role'],
       where: { projectId, status: 'ACTIVE' },
@@ -646,6 +647,10 @@ export async function getProjectOverview(
     }),
     prisma.projectMembership.count({
       where: { projectId, status: 'REMOVED' },
+    }),
+    prisma.user.findUnique({
+      where: { id: actorUserId },
+      select: { timeZone: true },
     }),
   ]);
 
@@ -667,12 +672,48 @@ export async function getProjectOverview(
     removedTotal,
   };
 
+  // R1 (Feature 16): real, bounded task counts replace the Feature 12
+  // placeholder. "Today" is a calendar date in the actor's time zone, matching
+  // the task list's due-date filter.
+  const referenceDate = todayInTimeZone(actor?.timeZone ?? 'UTC');
+  const reference = new Date(`${referenceDate}T00:00:00.000Z`);
+  const dueSoonEnd = new Date(reference);
+  dueSoonEnd.setUTCDate(dueSoonEnd.getUTCDate() + 7);
+
+  const [statusGroups, statuses, overdue, dueSoon] = await Promise.all([
+    prisma.task.groupBy({
+      by: ['statusId'],
+      where: { projectId, archivedAt: null },
+      _count: { _all: true },
+    }),
+    prisma.projectWorkflowStatus.findMany({
+      where: { projectId },
+      select: { id: true, key: true },
+    }),
+    prisma.task.count({
+      where: { projectId, archivedAt: null, dueDate: { lt: reference } },
+    }),
+    prisma.task.count({
+      where: { projectId, archivedAt: null, dueDate: { gte: reference, lte: dueSoonEnd } },
+    }),
+  ]);
+
+  const statusKeyById = new Map(statuses.map((status) => [status.id, status.key]));
+  const byStatus: Record<string, number> = {};
+  let taskTotal = 0;
+  for (const group of statusGroups) {
+    const count = group._count._all;
+    taskTotal += count;
+    const key = statusKeyById.get(group.statusId) ?? group.statusId;
+    byStatus[key] = count;
+  }
+
   const taskSummary: ProjectTaskSummaryDto = {
-    available: false,
-    total: 0,
-    byStatus: {},
-    overdue: 0,
-    dueSoon: 0,
+    available: true,
+    total: taskTotal,
+    byStatus,
+    overdue,
+    dueSoon,
   };
 
   const access: ProjectAccessDto = {

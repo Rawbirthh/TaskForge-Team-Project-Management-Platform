@@ -3,12 +3,18 @@ import {
   archiveTask,
   createTask,
   getTask,
+  listTasks,
   restoreTask,
   updateTask,
 } from '../services/task.service.js';
 import { validate, getValidated } from '../middleware/validate.js';
 import { projectIdParamSchema } from '../schemas/project.schemas.js';
-import { createTaskSchema, taskParamSchema, updateTaskSchema } from '../schemas/task.schemas.js';
+import {
+  createTaskSchema,
+  taskListQuerySchema,
+  taskParamSchema,
+  updateTaskSchema,
+} from '../schemas/task.schemas.js';
 import { AppError } from '../errors/app-error.js';
 
 function requireRequestAuth(req: Request): string {
@@ -19,6 +25,21 @@ function requireRequestAuth(req: Request): string {
 }
 
 export const taskController = {
+  list: [
+    validate({ params: projectIdParamSchema, query: taskListQuerySchema }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const userId = requireRequestAuth(req);
+        const params = getValidated<{ workspaceId: string; projectId: string }>(req, 'params');
+        const query = getValidated<ReturnType<typeof taskListQuerySchema.parse>>(req, 'query');
+        const result = await listTasks(params.workspaceId, params.projectId, userId, query);
+        res.status(200).json({ data: result });
+      } catch (error) {
+        next(error);
+      }
+    },
+  ],
+
   get: [
     validate({ params: taskParamSchema }),
     async (req: Request, res: Response, next: NextFunction) => {

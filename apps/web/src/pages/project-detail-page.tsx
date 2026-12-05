@@ -274,9 +274,33 @@ export function ProjectDetailPage() {
             <TaskForm workspaceId={workspaceId} projectId={projectId} />
           ) : null}
         </CardHeader>
-        <CardContent className="space-y-2 text-sm">
+        <CardContent className="space-y-3 text-sm">
           {taskSummary.available ? (
-            <p>{taskSummary.total} tasks tracked</p>
+            <>
+              <div className="flex flex-wrap gap-4">
+                <span>{taskSummary.total} active tasks</span>
+                <span className="text-muted">{taskSummary.overdue} overdue</span>
+                <span className="text-muted">{taskSummary.dueSoon} due soon</span>
+              </div>
+              {Object.keys(taskSummary.byStatus).length > 0 ? (
+                <ul className="flex flex-wrap gap-2" aria-label="Tasks by status">
+                  {Object.entries(taskSummary.byStatus).map(([status, count]) => (
+                    <li
+                      key={status}
+                      className="rounded-full border border-line px-2 py-0.5 text-xs text-muted"
+                    >
+                      {status}: {count}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <Link
+                to={`/app/projects/${projectId}/tasks?workspaceId=${encodeURIComponent(workspaceId)}`}
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                View all tasks
+              </Link>
+            </>
           ) : (
             <p className="text-muted">Tasks are not available yet.</p>
           )}
@@ -291,9 +315,12 @@ export function ProjectDetailPage() {
           <Button variant="secondary" size="sm" disabled aria-disabled="true">
             Board (coming soon)
           </Button>
-          <Button variant="secondary" size="sm" disabled aria-disabled="true">
-            Task list (coming soon)
-          </Button>
+          <Link
+            to={`/app/projects/${projectId}/tasks?workspaceId=${encodeURIComponent(workspaceId)}`}
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            Task list
+          </Link>
           <Button variant="secondary" size="sm" disabled aria-disabled="true">
             Activity (coming soon)
           </Button>
@@ -311,7 +338,8 @@ export function ProjectDetailPage() {
           <ul className="list-disc pl-5">
             {canManageMembers ? <li>Add project members using the panel below.</li> : null}
             {canManage ? <li>Refine project details, lifecycle, and dates.</li> : null}
-            <li>Task board, task list, and activity feed will be available in later updates.</li>
+            <li>Search, filter, and sort tasks from the task list.</li>
+            <li>Task board and activity feed will be available in later updates.</li>
           </ul>
         </CardContent>
       </Card>

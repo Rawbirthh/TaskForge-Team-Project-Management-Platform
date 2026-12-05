@@ -11,7 +11,13 @@ import {
   resolveProjectAccess,
   type ProjectAccessContext,
 } from './project-access.js';
-import type { CreateTaskInput, UpdateTaskInput } from '../schemas/task.schemas.js';
+import { todayInTimeZone } from '../lib/calendar-date.js';
+import type {
+  CreateTaskInput,
+  TaskListQueryInput,
+  TaskListSort,
+  UpdateTaskInput,
+} from '../schemas/task.schemas.js';
 
 const taskSelect = {
   id: true,
@@ -20,6 +26,35 @@ const taskSelect = {
   key: true,
   title: true,
   description: true,
+  statusId: true,
+  status: {
+    select: { id: true, key: true, name: true, category: true, color: true },
+  },
+  createdBy: { select: { id: true, displayName: true } },
+  assigneeId: true,
+  assignee: { select: { id: true, displayName: true } },
+  priority: true,
+  startDate: true,
+  dueDate: true,
+  estimate: true,
+  labels: {
+    select: { label: { select: { id: true, name: true, color: true } } },
+  },
+  archivedAt: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+/**
+ * List projection: identical to the detail DTO minus `description`. Keeping the
+ * (up to 5000-char) description column out of list responses bounds payload size.
+ */
+const taskListItemSelect = {
+  id: true,
+  workspaceId: true,
+  projectId: true,
+  key: true,
+  title: true,
   statusId: true,
   status: {
     select: { id: true, key: true, name: true, category: true, color: true },
@@ -105,6 +140,16 @@ export interface TaskResult {
   task: TaskDto;
 }
 
+/** Public list DTO: the detail DTO minus the heavy `description` field. */
+export type TaskListItemDto = Omit<TaskDto, 'description'>;
+
+export interface TaskListResult {
+  items: TaskListItemDto[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
 function toDateOnly(value: Date | null): string | null {
   return value === null ? null : value.toISOString().slice(0, 10);
 }
@@ -121,14 +166,13 @@ function assertDateOrder(startDate: string | null, dueDate: string | null): void
   }
 }
 
-function toDto(row: TaskRow): TaskDto {
+function toBaseDto(row: Omit<TaskRow, 'description'>): TaskListItemDto {
   return {
     id: row.id,
     workspaceId: row.workspaceId,
     projectId: row.projectId,
     key: row.key,
     title: row.title,
-    description: row.description,
     statusId: row.statusId,
     status: {
       id: row.status.id,
@@ -155,6 +199,10 @@ function toDto(row: TaskRow): TaskDto {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+function toDto(row: TaskRow): TaskDto {
+  return { description: row.description, ...toBaseDto(row) };
 }
 
 function assertWriteAccess(access: ProjectAccessContext): void {
@@ -589,4 +637,100 @@ export function buildTaskMetadataWhere(
   }
 
   return where;
+}
+
+/**
+ * Escapes LIKE metacharacters so a literal `%`, `_`, or `\` in user input does
+ * not broaden the search. MySQL uses `\` as the default LIKE escape character.
+ */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+function buildTaskOrderBy(
+  sort: TaskListSort,
+  direction: Prisma.SortOrder,
+): Prisma.TaskOrderByWithRelationInput[] {
+  switch (sort) {
+    case 'createdAt':
+      return [{ createdAt: direction }, { id: direction }];
+    case 'updatedAt':
+      return [{ updatedAt: direction }, { id: direction }];
+    case 'dueDate':
+      return [{ dueDate: direction }, { id: direction }];
+    case 'priority':
+      return [{ priority: direction }, { id: direction }];
+    case 'key':
+      return [{ key: direction }, { id: direction }];
+  }
+}
+
+/**
+ * Bounded, project-scoped task list. Authorization is identical to task reads:
+ * the actor must currently be able to read the project. Filter values are
+ * already parsed and allowlisted by `taskListQuerySchema`.
+ */
+export async function listTasks(
+  workspaceId: string,
+  projectId: string,
+  actorUserId: string,
+  query: TaskListQueryInput,
+): Promise<TaskListResult> {
+  await resolveProjectAccess(workspaceId, projectId, actorUserId);
+
+  const actor = await prisma.user.findUnique({
+    where: { id: actorUserId },
+    select: { timeZone: true },
+  });
+  const referenceDate = todayInTimeZone(actor?.timeZone ?? 'UTC');
+
+  const conditions: Prisma.TaskWhereInput[] = [];
+
+  if (query.statusId !== undefined) {
+    // `where.projectId` scopes this; a foreign status id simply matches no rows.
+    conditions.push({ statusId: query.statusId });
+  }
+
+  if (query.q !== undefined) {
+    const contains = escapeLikePattern(query.q);
+    conditions.push({ OR: [{ key: { contains } }, { title: { contains } }] });
+  }
+
+  const metadataWhere = buildTaskMetadataWhere(
+    {
+      ...(query.assigneeId !== undefined
+        ? { assigneeId: query.assigneeId === 'UNASSIGNED' ? null : query.assigneeId }
+        : {}),
+      ...(query.priority !== undefined ? { priority: [query.priority] } : {}),
+      ...(query.labelId !== undefined ? { labelId: query.labelId } : {}),
+      ...(query.due !== undefined ? { due: query.due } : {}),
+    },
+    { referenceDate, projectId },
+  );
+  if (Object.keys(metadataWhere).length > 0) {
+    conditions.push(metadataWhere);
+  }
+
+  const where: Prisma.TaskWhereInput = { projectId };
+  if (query.archived === 'ACTIVE') where.archivedAt = null;
+  else if (query.archived === 'ARCHIVED') where.archivedAt = { not: null };
+  if (conditions.length > 0) where.AND = conditions;
+
+  const [rows, total] = await Promise.all([
+    prisma.task.findMany({
+      where,
+      orderBy: buildTaskOrderBy(query.sort, query.direction),
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+      select: taskListItemSelect,
+    }),
+    prisma.task.count({ where }),
+  ]);
+
+  return {
+    items: rows.map(toBaseDto),
+    page: query.page,
+    limit: query.limit,
+    total,
+  };
 }
