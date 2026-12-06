@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+﻿import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -185,6 +185,7 @@ describe('TaskBoardPage (Feature 17)', () => {
         status: { id: 's1', key: 'TODO', name: 'To Do', category: 'TODO', color: '#64748b' },
         parent: null,
         subtaskProgress: { total: 0, completed: 0 },
+        commentCount: 0,
       },
     });
   });

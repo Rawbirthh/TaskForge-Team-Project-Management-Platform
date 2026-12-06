@@ -26,6 +26,16 @@ vi.mock('@/features/projects/task-api', () => ({
   restoreTask: vi.fn(),
 }));
 
+vi.mock('@/features/projects/task-comment-api', () => ({
+  listTaskComments: vi.fn().mockResolvedValue({ items: [], page: 1, limit: 20, total: 0 }),
+  listMentionCandidates: vi.fn().mockResolvedValue({ items: [] }),
+  createTaskComment: vi.fn(),
+  updateTaskComment: vi.fn(),
+  deleteTaskComment: vi.fn(),
+  addCommentReaction: vi.fn(),
+  removeCommentReaction: vi.fn(),
+}));
+
 vi.mock('@/features/projects/workflow-status-api', () => ({
   listWorkflowStatuses: vi.fn(),
 }));
@@ -87,6 +97,7 @@ function task(overrides: Partial<Task> = {}): Task {
     parentTaskId: null,
     parent: null,
     subtaskProgress: { total: 0, completed: 0 },
+    commentCount: 0,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-02T00:00:00.000Z',

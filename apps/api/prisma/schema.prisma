@@ -43,6 +43,10 @@ model User {
   projectMemberships           ProjectMembership[]
   createdTasks                 Task[]
   assignedTasks                Task[] @relation("TaskAssignee")
+  taskCommentsAuthored         TaskComment[]         @relation("TaskCommentAuthor")
+  taskCommentsDeleted          TaskComment[]         @relation("TaskCommentDeletedBy")
+  taskCommentMentions          TaskCommentMention[]
+  taskCommentReactions         TaskCommentReaction[]
 
   @@map("users")
 }
@@ -92,6 +96,7 @@ model Workspace {
   invitations  WorkspaceInvitation[]
   projects      Project[]
   tasks         Task[]
+  taskComments  TaskComment[]
 
   @@map("workspaces")
 }
@@ -228,6 +233,7 @@ model Project {
   workflowStatuses    ProjectWorkflowStatus[]
   tasks               Task[]
   labels              ProjectLabel[]
+  taskComments        TaskComment[]
 
   @@unique([id, workspaceId])
   @@unique([workspaceId, key])
@@ -360,6 +366,7 @@ model Task {
   parentTask Task?                 @relation("TaskSubtasks", fields: [parentTaskId], references: [id], onDelete: Restrict)
   subtasks   Task[]                @relation("TaskSubtasks")
   labels     TaskLabel[]
+  comments   TaskComment[]
 
   @@unique([projectId, key])
   @@unique([id, projectId])
@@ -372,4 +379,60 @@ model Task {
   @@index([projectId, archivedAt, updatedAt, id])
   @@index([projectId, parentTaskId, archivedAt, createdAt, id], map: "tasks_project_parent_archived_created_id_idx")
   @@map("tasks")
+}
+
+model TaskComment {
+  id              String    @id @default(cuid())
+  workspaceId     String    @map("workspace_id")
+  projectId       String    @map("project_id")
+  taskId          String    @map("task_id")
+  authorUserId    String    @map("author_user_id")
+  body            String    @db.VarChar(2000)
+  editedAt        DateTime? @map("edited_at")
+  deletedAt       DateTime? @map("deleted_at")
+  deletedByUserId String?   @map("deleted_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author    User      @relation("TaskCommentAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+  deletedBy User?     @relation("TaskCommentDeletedBy", fields: [deletedByUserId], references: [id], onDelete: Restrict)
+  mentions  TaskCommentMention[]
+  reactions TaskCommentReaction[]
+
+  @@index([taskId, createdAt, id])
+  @@index([projectId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([authorUserId])
+  @@map("task_comments")
+}
+
+model TaskCommentMention {
+  commentId String   @map("comment_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  comment TaskComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId])
+  @@index([userId])
+  @@map("task_comment_mentions")
+}
+
+model TaskCommentReaction {
+  commentId String   @map("comment_id")
+  userId    String   @map("user_id")
+  emoji     String   @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  comment TaskComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId, emoji])
+  @@index([commentId])
+  @@index([userId])
+  @@map("task_comment_reactions")
 }

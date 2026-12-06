@@ -159,6 +159,7 @@ export interface TaskDto {
   parentTaskId: string | null;
   parent: TaskParentSummaryDto | null;
   subtaskProgress: SubtaskProgressDto;
+  commentCount: number;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -169,7 +170,10 @@ export interface TaskResult {
 }
 
 /** Public list DTO: the detail DTO minus the heavy `description` field and detail-only relations. */
-export type TaskListItemDto = Omit<TaskDto, 'description' | 'parent' | 'subtaskProgress'>;
+export type TaskListItemDto = Omit<
+  TaskDto,
+  'description' | 'parent' | 'subtaskProgress' | 'commentCount'
+>;
 
 export interface TaskListResult {
   items: TaskListItemDto[];
@@ -239,7 +243,7 @@ function toBaseDto(row: TaskListRow): TaskListItemDto {
   };
 }
 
-function toDto(row: TaskRow, subtaskProgress: SubtaskProgressDto): TaskDto {
+function toDto(row: TaskRow, subtaskProgress: SubtaskProgressDto, commentCount: number): TaskDto {
   return {
     description: row.description,
     ...toBaseDto(row),
@@ -253,6 +257,7 @@ function toDto(row: TaskRow, subtaskProgress: SubtaskProgressDto): TaskDto {
         }
       : null,
     subtaskProgress,
+    commentCount,
   };
 }
 
@@ -462,10 +467,21 @@ async function findTask(taskId: string, projectId: string): Promise<TaskRow> {
   return row;
 }
 
+async function getCommentCount(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+): Promise<number> {
+  return prisma.taskComment.count({ where: { workspaceId, projectId, taskId, deletedAt: null } });
+}
+
 async function toTaskResult(taskId: string, projectId: string): Promise<TaskResult> {
   const task = await findTask(taskId, projectId);
-  const subtaskProgress = await getSubtaskProgress(prisma, projectId, taskId);
-  return { task: toDto(task, subtaskProgress) };
+  const [subtaskProgress, commentCount] = await Promise.all([
+    getSubtaskProgress(prisma, projectId, taskId),
+    getCommentCount(task.workspaceId, projectId, taskId),
+  ]);
+  return { task: toDto(task, subtaskProgress, commentCount) };
 }
 
 export async function getTask(
@@ -475,9 +491,7 @@ export async function getTask(
   actorUserId: string,
 ): Promise<TaskResult> {
   await resolveProjectAccess(workspaceId, projectId, actorUserId);
-  const task = await findTask(taskId, projectId);
-  const subtaskProgress = await getSubtaskProgress(prisma, projectId, taskId);
-  return { task: toDto(task, subtaskProgress) };
+  return toTaskResult(taskId, projectId);
 }
 
 export async function createTask(
@@ -555,7 +569,7 @@ export async function createTask(
         // Re-read so the DTO includes the freshly inserted label links.
         return await tx.task.findUniqueOrThrow({ where: { id: created.id }, select: taskSelect });
       });
-      return { task: toDto(row, { total: 0, completed: 0 }) };
+      return { task: toDto(row, { total: 0, completed: 0 }, 0) };
     } catch (error) {
       if (isTaskKeyCollision(error)) {
         if (attempt < 2) continue;

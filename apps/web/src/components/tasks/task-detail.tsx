@@ -8,6 +8,7 @@ import { TaskForm } from '@/components/tasks/task-form';
 import { TaskMetaSummary } from '@/components/tasks/task-meta-summary';
 import { TaskStatusControl } from '@/components/tasks/task-status-control';
 import { TaskSubtasksSection } from '@/components/tasks/task-subtasks-section';
+import { TaskCommentsSection } from '@/components/tasks/task-comments-section';
 import { canWriteTasks, invalidateTaskData } from '@/components/tasks/task-utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -202,6 +203,10 @@ export function TaskDetail({
               <dt className="text-xs font-medium text-muted">Updated</dt>
               <dd className="text-sm text-ink">{task.updatedAt}</dd>
             </div>
+            <div>
+              <dt className="text-xs font-medium text-muted">Comments</dt>
+              <dd className="text-sm text-ink">{task.commentCount}</dd>
+            </div>
           </dl>
         </CardContent>
       </Card>
@@ -214,15 +219,19 @@ export function TaskDetail({
         isArchivedParent={task.archivedAt !== null}
       />
 
+      <TaskCommentsSection
+        workspaceId={workspaceId}
+        projectId={projectId}
+        taskId={task.id}
+        canWrite={taskEditable}
+        commentCount={task.commentCount}
+      />
+
       <Card>
         <CardHeader>
-          <CardTitle>Collaboration</CardTitle>
+          <CardTitle>More collaboration</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <h3 className="text-sm font-medium text-ink">Comments</h3>
-            <p className="mt-1 text-sm text-muted">Available in a later release.</p>
-          </div>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
           <div>
             <h3 className="text-sm font-medium text-ink">Activity</h3>
             <p className="mt-1 text-sm text-muted">Available in a later release.</p>
