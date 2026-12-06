@@ -15,7 +15,7 @@ Handle the `/push` command.
    - `pnpm typecheck`
    - `pnpm format:check`
    - `pnpm build`
-   If any check fails or cannot run, stop before committing/pushing. Report the exact command, blocker/failure, and do not claim success.
+   If a check fails because of the current changes, fix the issue, rerun the affected check(s), then continue until all required checks pass. Do not weaken tests, do not make unrelated refactors, and do not install/update packages or edit lockfiles just to make a check pass without explicit approval. If a failure is an environment/blocker you cannot safely fix (e.g. DB unavailable/auth/network), stop before committing/pushing and report the exact command and blocker. Do not claim success.
 5. Stage the intended project files (prefer explicit file paths over a blind `git add .` when practical). Show/confirm the staged scope in the report.
 6. Create a concise, accurate commit message from the actual changes (use Conventional Commit style when clear). Commit the staged changes.
 7. Push the current branch to its configured remote (normally `origin`). Do not force-push, do not rewrite history, and do not use destructive Git commands.
