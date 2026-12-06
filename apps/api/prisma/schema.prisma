@@ -346,6 +346,7 @@ model Task {
   startDate       DateTime?    @map("start_date") @db.Date
   dueDate         DateTime?    @map("due_date") @db.Date
   estimate        Int?
+  boardPosition   Int          @default(0) @map("board_position")
   archivedAt      DateTime?    @map("archived_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
@@ -360,6 +361,7 @@ model Task {
   @@unique([projectId, key])
   @@unique([id, projectId])
   @@index([projectId, statusId])
+  @@index([projectId, statusId, archivedAt, boardPosition, id])
   @@index([projectId, archivedAt, createdAt, id])
   @@index([projectId, assigneeId])
   @@index([projectId, priority])

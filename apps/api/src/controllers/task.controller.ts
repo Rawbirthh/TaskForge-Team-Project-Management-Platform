@@ -4,6 +4,7 @@ import {
   createTask,
   getTask,
   listTasks,
+  moveTask,
   restoreTask,
   updateTask,
 } from '../services/task.service.js';
@@ -11,6 +12,7 @@ import { validate, getValidated } from '../middleware/validate.js';
 import { projectIdParamSchema } from '../schemas/project.schemas.js';
 import {
   createTaskSchema,
+  moveTaskSchema,
   taskListQuerySchema,
   taskParamSchema,
   updateTaskSchema,
@@ -83,6 +85,30 @@ export const taskController = {
         );
         const body = getValidated<ReturnType<typeof updateTaskSchema.parse>>(req, 'body');
         const result = await updateTask(
+          params.workspaceId,
+          params.projectId,
+          params.taskId,
+          userId,
+          body,
+        );
+        res.status(200).json({ data: result });
+      } catch (error) {
+        next(error);
+      }
+    },
+  ],
+
+  move: [
+    validate({ params: taskParamSchema, body: moveTaskSchema }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const userId = requireRequestAuth(req);
+        const params = getValidated<{ workspaceId: string; projectId: string; taskId: string }>(
+          req,
+          'params',
+        );
+        const body = getValidated<ReturnType<typeof moveTaskSchema.parse>>(req, 'body');
+        const result = await moveTask(
           params.workspaceId,
           params.projectId,
           params.taskId,

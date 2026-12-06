@@ -1,3 +1,5 @@
+import { useDroppable } from '@dnd-kit/core';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Link } from 'react-router';
 import { TaskBoardCard } from '@/components/tasks/task-board-card';
 import { buildBoardTaskListHref } from '@/features/projects/board-params';
@@ -36,6 +38,11 @@ export function TaskBoardColumnView({
   const headingId = `board-column-${column.status.id}`;
   const countLabel = column.total === 1 ? '1 task' : `${column.total} tasks`;
   const viewAllHref = buildBoardTaskListHref(workspaceId, projectId, column.status.id, filters);
+  const { setNodeRef, isOver } = useDroppable({
+    id: `column:${column.status.id}`,
+    data: { type: 'column', statusId: column.status.id },
+    disabled: !canWrite,
+  });
 
   return (
     <section
@@ -66,29 +73,45 @@ export function TaskBoardColumnView({
         </div>
       </div>
 
-      {column.items.length === 0 ? (
-        <div className="rounded-md border border-dashed border-line bg-surface px-3 py-6 text-center text-sm text-muted">
-          {hasFilters ? 'No matching tasks.' : 'No tasks in this status.'}
-        </div>
-      ) : (
-        <ul className="space-y-3" aria-label={`${column.status.name} tasks`}>
-          {column.items.map((task) => (
-            <TaskBoardCard
-              key={task.id}
-              task={task}
-              workspaceId={workspaceId}
-              projectId={projectId}
-              statuses={statuses}
-              canWrite={canWrite}
-              isPending={pendingTaskId === task.id}
-              onStatusChange={onStatusChange}
-            />
-          ))}
-        </ul>
-      )}
+      <div
+        ref={setNodeRef}
+        className={[
+          'min-h-24 rounded-md transition-colors',
+          isOver && canWrite ? 'bg-brand/5 ring-1 ring-brand/30' : '',
+        ].join(' ')}
+      >
+        {column.items.length === 0 ? (
+          <div className="rounded-md border border-dashed border-line bg-surface px-3 py-6 text-center text-sm text-muted">
+            {hasFilters ? 'No matching tasks.' : 'No tasks in this status.'}
+          </div>
+        ) : (
+          <SortableContext
+            items={column.items.map((task) => task.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <ul className="space-y-3" aria-label={`${column.status.name} tasks`}>
+              {column.items.map((task) => (
+                <TaskBoardCard
+                  key={task.id}
+                  task={task}
+                  workspaceId={workspaceId}
+                  projectId={projectId}
+                  statuses={statuses}
+                  canWrite={canWrite}
+                  isPending={pendingTaskId === task.id}
+                  onStatusChange={onStatusChange}
+                />
+              ))}
+            </ul>
+          </SortableContext>
+        )}
+      </div>
 
       {column.hasMore ? (
         <div className="mt-3 border-t border-line pt-3">
+          <p className="mb-2 text-xs text-muted">
+            Showing first {column.items.length}. Reorder within visible cards or use View all.
+          </p>
           <Link
             to={viewAllHref}
             className="text-sm font-medium text-brand underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"

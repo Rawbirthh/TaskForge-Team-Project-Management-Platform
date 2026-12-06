@@ -1,6 +1,7 @@
 import { apiRequest } from '@/lib/api-client';
 import type {
   CreateTaskInput,
+  MoveTaskInput,
   Task,
   TaskBoardFilters,
   TaskBoardResponse,
@@ -89,6 +90,18 @@ export function updateTask(
 ): Promise<{ task: Task }> {
   return apiRequest<{ task: Task }>(`${taskPath(workspaceId, projectId)}/${taskId}`, {
     method: 'PATCH',
+    body: input,
+  });
+}
+
+export function moveTask(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  input: MoveTaskInput,
+): Promise<{ task: Task }> {
+  return apiRequest<{ task: Task }>(`${taskPath(workspaceId, projectId)}/${taskId}/move`, {
+    method: 'POST',
     body: input,
   });
 }

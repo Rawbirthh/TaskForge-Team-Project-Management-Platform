@@ -1,4 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCorners,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 // no shared PageHeader component; use the same inline header pattern as task-list-page
@@ -13,7 +23,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/page-state
 import { getProject } from '@/features/projects/project-api';
 import { listProjectLabels } from '@/features/projects/project-label-api';
 import { listProjectMembers } from '@/features/projects/project-membership-api';
-import { getProjectBoard, updateTask } from '@/features/projects/task-api';
+import { getProjectBoard, moveTask, updateTask } from '@/features/projects/task-api';
 import {
   BOARD_COLUMN_LIMIT,
   buildBoardFilters,
@@ -23,8 +33,124 @@ import {
 import { useSelectedWorkspace } from '@/features/workspaces/selected-workspace-context';
 import { toast } from 'sonner';
 import { ApiError } from '@/lib/api-client';
+import type { TaskBoardResponse, TaskListItem } from '@/types/task';
 
 const OPTIONS_LIMIT = 100;
+
+function findColumnByTaskId(board: TaskBoardResponse, taskId: string) {
+  return board.columns.find((column) => column.items.some((item) => item.id === taskId)) ?? null;
+}
+
+function findColumnByDroppableId(board: TaskBoardResponse, droppableId: string) {
+  if (droppableId.startsWith('column:')) {
+    const statusId = droppableId.slice('column:'.length);
+    return board.columns.find((column) => column.status.id === statusId) ?? null;
+  }
+  return findColumnByTaskId(board, droppableId);
+}
+
+function reorderBoard(
+  board: TaskBoardResponse,
+  input: {
+    activeTaskId: string;
+    overId: string;
+    overStatusId?: string | undefined;
+  },
+): {
+  next: TaskBoardResponse;
+  statusId: string;
+  beforeTaskId: string | null;
+  afterTaskId: string | null;
+} | null {
+  const sourceColumn = findColumnByTaskId(board, input.activeTaskId);
+  const targetStatusId = input.overStatusId;
+  const targetColumn =
+    (targetStatusId
+      ? board.columns.find((column) => column.status.id === targetStatusId)
+      : undefined) ?? findColumnByDroppableId(board, input.overId);
+  if (!sourceColumn || !targetColumn) return null;
+
+  const activeTask = sourceColumn.items.find((item) => item.id === input.activeTaskId);
+  if (!activeTask) return null;
+
+  const sourceItems = [...sourceColumn.items];
+  const sourceIndex = sourceItems.findIndex((item) => item.id === input.activeTaskId);
+  if (sourceIndex === -1) return null;
+
+  const isSameColumn = sourceColumn.status.id === targetColumn.status.id;
+  let targetItems = isSameColumn ? sourceItems : [...targetColumn.items];
+  let targetIndex = targetItems.findIndex((item) => item.id === input.overId);
+
+  if (input.overId.startsWith('column:')) {
+    targetIndex = targetItems.length;
+  } else if (targetIndex === -1) {
+    targetIndex = targetItems.length;
+  }
+
+  if (isSameColumn) {
+    if (sourceIndex === targetIndex) return null;
+    targetItems = arrayMove(targetItems, sourceIndex, targetIndex);
+  } else {
+    sourceItems.splice(sourceIndex, 1);
+    const moved: TaskListItem = {
+      ...activeTask,
+      statusId: targetColumn.status.id,
+      status: {
+        id: targetColumn.status.id,
+        key: targetColumn.status.key,
+        name: targetColumn.status.name,
+        category: targetColumn.status.category,
+        color: targetColumn.status.color,
+      },
+    };
+    targetItems.splice(targetIndex, 0, moved);
+  }
+
+  const nextColumns = board.columns.map((column) => {
+    if (column.status.id === sourceColumn.status.id && isSameColumn) {
+      return {
+        ...column,
+        items: targetItems,
+        total: column.total,
+        hasMore: column.total > targetItems.length,
+      };
+    }
+    if (column.status.id === sourceColumn.status.id) {
+      return {
+        ...column,
+        items: sourceItems,
+        total: Math.max(0, column.total - 1),
+        hasMore: Math.max(0, column.total - 1) > sourceItems.length,
+      };
+    }
+    if (column.status.id === targetColumn.status.id) {
+      return {
+        ...column,
+        items: targetItems,
+        total: isSameColumn ? column.total : column.total + 1,
+        hasMore: (isSameColumn ? column.total : column.total + 1) > targetItems.length,
+      };
+    }
+    return column;
+  });
+
+  const movedIndex = targetItems.findIndex((item) => item.id === input.activeTaskId);
+  if (movedIndex === -1) return null;
+  const beforeTaskId = movedIndex > 0 ? (targetItems[movedIndex - 1]?.id ?? null) : null;
+  const afterTaskId =
+    movedIndex < targetItems.length - 1 ? (targetItems[movedIndex + 1]?.id ?? null) : null;
+
+  return {
+    next: {
+      ...board,
+      columns: nextColumns,
+      total: nextColumns.reduce((sum, column) => sum + column.total, 0),
+    },
+    statusId: targetColumn.status.id,
+    beforeTaskId,
+    afterTaskId,
+  };
+}
 
 export function TaskBoardPage() {
   const { projectId = '' } = useParams();
@@ -52,8 +178,9 @@ export function TaskBoardPage() {
     enabled: !!workspaceId && !!projectId,
   });
 
+  const boardQueryKey = ['board', workspaceId, projectId, filters] as const;
   const boardQuery = useQuery({
-    queryKey: ['board', workspaceId, projectId, filters],
+    queryKey: boardQueryKey,
     queryFn: () => getProjectBoard(workspaceId, projectId, filters, BOARD_COLUMN_LIMIT),
     enabled: !!workspaceId && !!projectId,
   });
@@ -71,6 +198,11 @@ export function TaskBoardPage() {
     enabled: !!workspaceId && !!projectId,
   });
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
   const statusMutation = useMutation({
     mutationFn: (input: { taskId: string; statusId: string }) =>
       updateTask(workspaceId, projectId, input.taskId, { statusId: input.statusId }),
@@ -86,6 +218,54 @@ export function TaskBoardPage() {
       const message = error instanceof ApiError ? error.message : 'Could not update task status.';
       setActionError(message);
       toast.error(message);
+    },
+    onSettled: () => {
+      setPendingTaskId(null);
+    },
+  });
+
+  const moveMutation = useMutation({
+    mutationFn: (input: {
+      taskId: string;
+      statusId: string;
+      beforeTaskId: string | null;
+      afterTaskId: string | null;
+      expectedUpdatedAt: string;
+      nextBoard: TaskBoardResponse;
+    }) =>
+      moveTask(workspaceId, projectId, input.taskId, {
+        statusId: input.statusId,
+        beforeTaskId: input.beforeTaskId,
+        afterTaskId: input.afterTaskId,
+        expectedUpdatedAt: input.expectedUpdatedAt,
+      }),
+    onMutate: async (input) => {
+      setPendingTaskId(input.taskId);
+      setActionError(null);
+      await queryClient.cancelQueries({ queryKey: ['board', workspaceId, projectId] });
+      const previous = queryClient.getQueryData<TaskBoardResponse>(boardQueryKey);
+      if (previous) {
+        queryClient.setQueryData(boardQueryKey, input.nextBoard);
+      }
+      return { previous };
+    },
+    onSuccess: async () => {
+      await invalidateTaskData(queryClient, workspaceId, projectId);
+    },
+    onError: (error, _input, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(boardQueryKey, context.previous);
+      }
+      const code = error instanceof ApiError ? error.code : null;
+      const message =
+        code === 'TASK_MOVE_CONFLICT'
+          ? 'This task changed elsewhere. The board was refreshed.'
+          : error instanceof ApiError
+            ? error.message
+            : 'Could not move task.';
+      setActionError(message);
+      toast.error(message);
+      void queryClient.invalidateQueries({ queryKey: ['board', workspaceId, projectId] });
     },
     onSettled: () => {
       setPendingTaskId(null);
@@ -111,6 +291,38 @@ export function TaskBoardPage() {
     const params = new URLSearchParams();
     if (workspaceId) params.set('workspaceId', workspaceId);
     setSearchParams(params);
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const board = queryClient.getQueryData<TaskBoardResponse>(boardQueryKey);
+    if (!board) return;
+
+    const activeTaskId = String(active.id);
+    const overId = String(over.id);
+    const sourceColumn = findColumnByTaskId(board, activeTaskId);
+    const targetColumn = findColumnByDroppableId(board, overId);
+    if (!sourceColumn || !targetColumn) return;
+
+    const activeTask = sourceColumn.items.find((item) => item.id === activeTaskId);
+    if (!activeTask) return;
+
+    const plan = reorderBoard(board, {
+      activeTaskId,
+      overId,
+      overStatusId: targetColumn.status.id,
+    });
+    if (!plan) return;
+
+    moveMutation.mutate({
+      taskId: activeTaskId,
+      statusId: plan.statusId,
+      beforeTaskId: plan.beforeTaskId,
+      afterTaskId: plan.afterTaskId,
+      expectedUpdatedAt: activeTask.updatedAt,
+      nextBoard: plan.next,
+    });
   }
 
   if (!workspaceId) {
@@ -185,7 +397,7 @@ export function TaskBoardPage() {
           role="alert"
           className="rounded-lg border border-danger/30 bg-danger/10 p-4 text-sm text-danger"
         >
-          <p className="font-medium">Status change failed</p>
+          <p className="font-medium">Board update failed</p>
           <p className="mt-1 text-danger/90">{actionError}</p>
         </div>
       ) : null}
@@ -263,31 +475,37 @@ export function TaskBoardPage() {
               }
             />
           ) : (
-            <div
-              className="overflow-x-auto pb-2"
-              aria-label="Kanban board columns"
-              role="region"
-              tabIndex={0}
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCorners}
+              onDragEnd={handleDragEnd}
             >
-              <div className="flex min-w-max items-stretch gap-4">
-                {board.columns.map((column) => (
-                  <TaskBoardColumnView
-                    key={column.status.id}
-                    column={column}
-                    workspaceId={workspaceId}
-                    projectId={projectId}
-                    statuses={statuses}
-                    canWrite={canWrite}
-                    filters={filterState}
-                    hasFilters={filtersActive}
-                    pendingTaskId={pendingTaskId}
-                    onStatusChange={(taskId, statusId) =>
-                      statusMutation.mutate({ taskId, statusId })
-                    }
-                  />
-                ))}
+              <div
+                className="overflow-x-auto pb-2"
+                aria-label="Kanban board columns"
+                role="region"
+                tabIndex={0}
+              >
+                <div className="flex min-w-max items-stretch gap-4">
+                  {board.columns.map((column) => (
+                    <TaskBoardColumnView
+                      key={column.status.id}
+                      column={column}
+                      workspaceId={workspaceId}
+                      projectId={projectId}
+                      statuses={statuses}
+                      canWrite={canWrite}
+                      filters={filterState}
+                      hasFilters={filtersActive}
+                      pendingTaskId={pendingTaskId}
+                      onStatusChange={(taskId, statusId) =>
+                        statusMutation.mutate({ taskId, statusId })
+                      }
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
+            </DndContext>
           )}
         </div>
       ) : null}

@@ -29,6 +29,8 @@ type BoardCard = {
   estimate: number | null;
   labels: Array<{ id: string; name: string; color: string | null }>;
   archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
   createdBy: { id: string; displayName: string };
   description?: unknown;
 };
@@ -386,5 +388,192 @@ describe('Feature 17 board', () => {
       'REVIEW',
       'DONE',
     ]);
+  });
+
+  it('moves tasks within and across columns with persisted order and conflict protection', async () => {
+    const owner = await register('board-move-owner@example.com');
+    const outsider = await register('board-move-outsider@example.com');
+    const workspaceId = await createWorkspace(owner.accessToken);
+    const project = await createProject(owner.accessToken, workspaceId);
+
+    const statuses = await getStatuses(owner.accessToken, workspaceId, project.id);
+    const todo = statuses.find((s) => s.key === 'TODO')!;
+    const inProgress = statuses.find((s) => s.key === 'IN_PROGRESS')!;
+
+    const t1 = await createTask(owner.accessToken, workspaceId, project.id, {
+      title: 'T1',
+      statusId: todo.id,
+    });
+    const t2 = await createTask(owner.accessToken, workspaceId, project.id, {
+      title: 'T2',
+      statusId: todo.id,
+    });
+    const t3 = await createTask(owner.accessToken, workspaceId, project.id, {
+      title: 'T3',
+      statusId: todo.id,
+    });
+
+    const boardBefore = await getBoard(owner.accessToken, workspaceId, project.id);
+    const todoBefore = (boardBefore.body.data as BoardResponse).columns.find(
+      (c) => c.status.id === todo.id,
+    )!;
+    // newest first (top position assigned on create)
+    expect(todoBefore.items.map((i) => i.id)).toEqual([t3.id, t2.id, t1.id]);
+    const t3UpdatedAt = todoBefore.items.find((i) => i.id === t3.id)!.updatedAt;
+
+    // Move T3 below T1 within same column.
+    const moveWithin = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${t3.id}/move`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({
+        statusId: todo.id,
+        beforeTaskId: t1.id,
+        afterTaskId: null,
+        expectedUpdatedAt: t3UpdatedAt,
+      });
+    expect(moveWithin.status).toBe(200);
+
+    const boardAfterWithin = await getBoard(owner.accessToken, workspaceId, project.id);
+    const todoAfterWithin = (boardAfterWithin.body.data as BoardResponse).columns.find(
+      (c) => c.status.id === todo.id,
+    )!;
+    expect(todoAfterWithin.items.map((i) => i.id)).toEqual([t2.id, t1.id, t3.id]);
+
+    // Cross-column move: move T2 to IN_PROGRESS.
+    const t2BeforeMove = todoBefore.items.find((i) => i.id === t2.id)!;
+    const t2Fresh = (
+      await request(app)
+        .get(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${t2.id}`)
+        .set('Authorization', `Bearer ${owner.accessToken}`)
+    ).body.data.task as { updatedAt: string; id: string };
+
+    const moveAcross = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${t2.id}/move`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({
+        statusId: inProgress.id,
+        beforeTaskId: null,
+        afterTaskId: null,
+        expectedUpdatedAt: t2Fresh.updatedAt,
+      });
+    expect(moveAcross.status).toBe(200);
+    expect(moveAcross.body.data.task.statusId).toBe(inProgress.id);
+
+    const boardAfterAcross = await getBoard(owner.accessToken, workspaceId, project.id);
+    const dataAcross = boardAfterAcross.body.data as BoardResponse;
+    expect(dataAcross.columns.find((c) => c.status.id === todo.id)!.items.map((i) => i.id)).toEqual(
+      [t1.id, t3.id],
+    );
+    expect(
+      dataAcross.columns.find((c) => c.status.id === inProgress.id)!.items.map((i) => i.id),
+    ).toEqual([t2.id]);
+
+    // Stale conflict
+    const stale = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${t2.id}/move`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({
+        statusId: todo.id,
+        beforeTaskId: null,
+        afterTaskId: null,
+        expectedUpdatedAt: t2BeforeMove.updatedAt, // stale
+      });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.code).toBe('TASK_MOVE_CONFLICT');
+
+    // Unauthenticated
+    const unauth = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${t1.id}/move`)
+      .send({ statusId: inProgress.id, expectedUpdatedAt: t3UpdatedAt });
+    expect(unauth.status).toBe(401);
+
+    // Outsider cannot access workspace/project (tenant-safe 404)
+    const outsiderMove = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${t1.id}/move`)
+      .set('Authorization', `Bearer ${outsider.accessToken}`)
+      .send({
+        statusId: inProgress.id,
+        beforeTaskId: null,
+        afterTaskId: null,
+        expectedUpdatedAt: (
+          await request(app)
+            .get(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${t1.id}`)
+            .set('Authorization', `Bearer ${owner.accessToken}`)
+        ).body.data.task.updatedAt,
+      });
+    expect(outsiderMove.status).toBe(404);
+  });
+
+  it('rejects invalid move targets/anchors and archived moves', async () => {
+    const owner = await register('board-move-guard-owner@example.com');
+    const workspaceId = await createWorkspace(owner.accessToken);
+    const project = await createProject(owner.accessToken, workspaceId);
+    const statuses = await getStatuses(owner.accessToken, workspaceId, project.id);
+    const todo = statuses.find((s) => s.key === 'TODO')!;
+    const done = statuses.find((s) => s.key === 'DONE')!;
+    const task = await createTask(owner.accessToken, workspaceId, project.id, {
+      title: 'Guarded',
+      statusId: todo.id,
+    });
+    const other = await createTask(owner.accessToken, workspaceId, project.id, {
+      title: 'Other',
+      statusId: todo.id,
+    });
+
+    const board = await getBoard(owner.accessToken, workspaceId, project.id);
+    const todoCol = (board.body.data as BoardResponse).columns.find(
+      (c) => c.status.id === todo.id,
+    )!;
+    const taskUpdatedAt = todoCol.items.find((i) => i.id === task.id)!.updatedAt;
+
+    // invalid anchor (same as moved task)
+    const badAnchor = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${task.id}/move`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ statusId: todo.id, beforeTaskId: task.id, expectedUpdatedAt: taskUpdatedAt });
+    expect(badAnchor.status).toBe(400);
+    expect(badAnchor.body.error.code).toBe('TASK_MOVE_INVALID_ANCHOR');
+
+    // inactive/unknown status
+    const badStatus = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${task.id}/move`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ statusId: 'not-a-status', expectedUpdatedAt: taskUpdatedAt });
+    expect(badStatus.status).toBe(404);
+
+    // archive task then try to move
+    await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${task.id}/archive`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .expect(200);
+    const archivedTask = (
+      await request(app)
+        .get(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${task.id}`)
+        .set('Authorization', `Bearer ${owner.accessToken}`)
+    ).body.data.task as { updatedAt: string };
+
+    const moveArchived = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${task.id}/move`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ statusId: done.id, expectedUpdatedAt: archivedTask.updatedAt });
+    expect(moveArchived.status).toBe(409);
+    expect(moveArchived.body.error.code).toBe('TASK_ARCHIVED');
+
+    // archived project
+    await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/archive`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .expect(200);
+    const otherFresh = (
+      await request(app)
+        .get(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${other.id}`)
+        .set('Authorization', `Bearer ${owner.accessToken}`)
+    ).body.data.task as { updatedAt: string };
+    const moveInArchivedProject = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects/${project.id}/tasks/${other.id}/move`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ statusId: done.id, expectedUpdatedAt: otherFresh.updatedAt });
+    expect(moveInArchivedProject.status).toBe(409);
+    expect(moveInArchivedProject.body.error.code).toBe('PROJECT_ARCHIVED');
   });
 });

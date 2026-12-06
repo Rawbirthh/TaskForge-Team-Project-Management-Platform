@@ -1,3 +1,6 @@
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { GripVertical } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { TASK_PRIORITY_LABELS, TASK_PRIORITY_VARIANTS } from '@/components/tasks/task-priority';
@@ -28,23 +31,68 @@ export function TaskBoardCard({
   onStatusChange,
 }: TaskBoardCardProps) {
   const detailHref = `/app/projects/${projectId}/tasks/${task.id}?workspaceId=${encodeURIComponent(workspaceId)}`;
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: task.id,
+    data: { type: 'task', task, statusId: task.statusId },
+    disabled: !canWrite || isPending,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
 
   return (
-    <li className="rounded-lg border border-line bg-surface p-3 shadow-sm">
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={[
+        'rounded-lg border border-line bg-surface p-3 shadow-sm',
+        isDragging ? 'opacity-50 ring-2 ring-brand/40' : '',
+      ].join(' ')}
+    >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-muted">{task.key}</p>
-          <Link
-            to={detailHref}
-            className="mt-1 block text-sm font-semibold text-ink underline-offset-4 hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
-          >
-            {task.title}
-          </Link>
+        <div className="flex min-w-0 items-start gap-2">
+          {canWrite ? (
+            <button
+              ref={setActivatorNodeRef}
+              type="button"
+              className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-surface-muted/40 text-muted transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              aria-label={`Drag task ${task.key}`}
+              disabled={isPending}
+              {...attributes}
+              {...listeners}
+              aria-describedby={`task-${task.id}-dnd-help`}
+            >
+              <GripVertical className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : null}
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-muted">{task.key}</p>
+            <Link
+              to={detailHref}
+              className="mt-1 block text-sm font-semibold text-ink underline-offset-4 hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+            >
+              {task.title}
+            </Link>
+          </div>
         </div>
         <Badge variant={TASK_PRIORITY_VARIANTS[task.priority]}>
           {TASK_PRIORITY_LABELS[task.priority]}
         </Badge>
       </div>
+      <span id={`task-${task.id}-dnd-help`} className="sr-only">
+        Press space or enter to start dragging. Use arrow keys to move, space or enter to drop, and
+        escape to cancel.
+      </span>
 
       <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
         <div>

@@ -74,6 +74,13 @@ export interface UpdateTaskInput {
   labelIds?: string[] | undefined;
 }
 
+export interface MoveTaskInput {
+  statusId: string;
+  beforeTaskId?: string | null | undefined;
+  afterTaskId?: string | null | undefined;
+  expectedUpdatedAt: string;
+}
+
 /** List view DTO: the detail DTO minus the heavy `description` field. */
 export type TaskListItem = Omit<Task, 'description'>;
 

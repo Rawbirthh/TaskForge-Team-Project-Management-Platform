@@ -8,5 +8,6 @@ tasksRouter.get('/', requireAuth, ...taskController.list);
 tasksRouter.get('/:taskId', requireAuth, ...taskController.get);
 tasksRouter.post('/', requireAuth, ...taskController.create);
 tasksRouter.patch('/:taskId', requireAuth, ...taskController.update);
+tasksRouter.post('/:taskId/move', requireAuth, ...taskController.move);
 tasksRouter.post('/:taskId/archive', requireAuth, ...taskController.archive);
 tasksRouter.post('/:taskId/restore', requireAuth, ...taskController.restore);

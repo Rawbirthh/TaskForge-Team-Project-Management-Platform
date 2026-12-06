@@ -14,6 +14,7 @@ import {
 import { todayInTimeZone } from '../lib/calendar-date.js';
 import type {
   CreateTaskInput,
+  MoveTaskInput,
   TaskListQueryInput,
   TaskListSort,
   UpdateTaskInput,
@@ -422,6 +423,9 @@ export async function createTask(
         const labelIds =
           input.labelIds === undefined ? [] : await resolveLabelIds(tx, projectId, input.labelIds);
 
+        await tx.$queryRaw`SELECT id FROM project_workflow_statuses WHERE id = ${statusId} AND project_id = ${projectId} FOR UPDATE`;
+        const boardPosition = await getTopBoardPosition(tx, projectId, statusId);
+
         const created = await tx.task.create({
           data: {
             workspaceId: project.workspaceId,
@@ -435,6 +439,7 @@ export async function createTask(
             startDate: fromDateOnly(input.startDate),
             dueDate: fromDateOnly(input.dueDate),
             estimate: input.estimate ?? null,
+            boardPosition,
             createdByUserId: actorUserId,
           },
           select: taskSelect,
@@ -473,7 +478,14 @@ export async function updateTask(
 
   const current = await prisma.task.findFirst({
     where: { id: taskId, projectId },
-    select: { id: true, archivedAt: true, assigneeId: true, startDate: true, dueDate: true },
+    select: {
+      id: true,
+      archivedAt: true,
+      assigneeId: true,
+      startDate: true,
+      dueDate: true,
+      statusId: true,
+    },
   });
   if (!current) {
     throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
@@ -496,7 +508,15 @@ export async function updateTask(
     if (input.description !== undefined) {
       data.description = input.description?.trim() ? input.description : null;
     }
-    if (statusId !== undefined) data.statusId = statusId;
+    if (statusId !== undefined) {
+      data.statusId = statusId;
+      // Keep manual board order consistent when status changes through the
+      // existing PATCH path (e.g. task detail status control).
+      if (statusId !== current.statusId) {
+        await tx.$queryRaw`SELECT id FROM project_workflow_statuses WHERE id = ${statusId} AND project_id = ${projectId} FOR UPDATE`;
+        data.boardPosition = await getTopBoardPosition(tx, projectId, statusId);
+      }
+    }
     if (input.assigneeId !== undefined) {
       // Historical assignees are retained after access loss. Re-checking only
       // when the value actually changes avoids blocking edits of other fields.
@@ -539,6 +559,115 @@ export async function updateTask(
 
     if (labelIds !== undefined) {
       await replaceTaskLabels(tx, taskId, projectId, labelIds);
+    }
+  });
+
+  return { task: toDto(await findTask(taskId, projectId)) };
+}
+
+export async function moveTask(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  actorUserId: string,
+  input: MoveTaskInput,
+): Promise<TaskResult> {
+  const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  assertProjectNotArchived(access);
+  assertWriteAccess(access);
+
+  const current = await prisma.task.findFirst({
+    where: { id: taskId, projectId },
+    select: {
+      id: true,
+      statusId: true,
+      archivedAt: true,
+      updatedAt: true,
+    },
+  });
+  if (!current) {
+    throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
+  }
+  if (current.archivedAt !== null) {
+    throw new AppError(409, 'TASK_ARCHIVED', 'Archived tasks cannot be moved');
+  }
+
+  const expectedUpdatedAt = new Date(input.expectedUpdatedAt);
+  if (Number.isNaN(expectedUpdatedAt.getTime())) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Invalid expectedUpdatedAt value');
+  }
+  if (expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) {
+    throw new AppError(409, 'TASK_MOVE_CONFLICT', 'Task changed elsewhere. Refresh and try again.');
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const targetStatusId = await resolveStatusId(tx, projectId, input.statusId);
+
+    const fresh = await tx.task.findFirst({
+      where: { id: taskId, projectId },
+      select: { id: true, statusId: true, archivedAt: true, updatedAt: true },
+    });
+    if (!fresh) {
+      throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
+    }
+    if (fresh.archivedAt !== null) {
+      throw new AppError(409, 'TASK_ARCHIVED', 'Archived tasks cannot be moved');
+    }
+    if (fresh.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+      throw new AppError(
+        409,
+        'TASK_MOVE_CONFLICT',
+        'Task changed elsewhere. Refresh and try again.',
+      );
+    }
+
+    // Serialize position calculations within the target status column (including empty columns).
+    await tx.$queryRaw`SELECT id FROM project_workflow_statuses WHERE id = ${targetStatusId} AND project_id = ${projectId} FOR UPDATE`;
+
+    const boardPosition = await computeMovedBoardPosition(tx, {
+      projectId,
+      statusId: targetStatusId,
+      taskId,
+      beforeTaskId: input.beforeTaskId ?? null,
+      afterTaskId: input.afterTaskId ?? null,
+    });
+
+    const result = await tx.task.updateMany({
+      where: {
+        id: taskId,
+        projectId,
+        archivedAt: null,
+        updatedAt: expectedUpdatedAt,
+      },
+      data: {
+        statusId: targetStatusId,
+        boardPosition,
+      },
+    });
+
+    if (result.count === 0) {
+      const existing = await tx.task.findFirst({
+        where: { id: taskId, projectId },
+        select: { id: true, archivedAt: true, updatedAt: true },
+      });
+      if (!existing) {
+        throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
+      }
+      if (existing.archivedAt !== null) {
+        throw new AppError(409, 'TASK_ARCHIVED', 'Archived tasks cannot be moved');
+      }
+      if (existing.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+        throw new AppError(
+          409,
+          'TASK_MOVE_CONFLICT',
+          'Task changed elsewhere. Refresh and try again.',
+        );
+      }
+      throw new AppError(
+        409,
+        'TASK_MOVE_CONFLICT',
+        'Task could not be moved. Refresh and try again.',
+      );
     }
   });
 
@@ -649,6 +778,248 @@ export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
+const BOARD_POSITION_STEP = 1024;
+
+type BoardPositionDb = Pick<Prisma.TransactionClient, 'task'>;
+
+async function getTopBoardPosition(
+  db: BoardPositionDb,
+  projectId: string,
+  statusId: string,
+): Promise<number> {
+  const first = await db.task.findFirst({
+    where: { projectId, statusId, archivedAt: null },
+    orderBy: [{ boardPosition: 'asc' }, { updatedAt: 'desc' }, { id: 'asc' }],
+    select: { boardPosition: true },
+  });
+  return (first?.boardPosition ?? 0) - BOARD_POSITION_STEP;
+}
+
+function assertValidAnchorIds(input: {
+  taskId: string;
+  beforeTaskId?: string | null | undefined;
+  afterTaskId?: string | null | undefined;
+}): void {
+  const { taskId, beforeTaskId, afterTaskId } = input;
+  if (beforeTaskId && beforeTaskId === taskId) {
+    throw new AppError(
+      400,
+      'TASK_MOVE_INVALID_ANCHOR',
+      'beforeTaskId cannot reference the moved task',
+    );
+  }
+  if (afterTaskId && afterTaskId === taskId) {
+    throw new AppError(
+      400,
+      'TASK_MOVE_INVALID_ANCHOR',
+      'afterTaskId cannot reference the moved task',
+    );
+  }
+  if (beforeTaskId && afterTaskId && beforeTaskId === afterTaskId) {
+    throw new AppError(
+      400,
+      'TASK_MOVE_INVALID_ANCHOR',
+      'Move anchors must reference different tasks',
+    );
+  }
+}
+
+async function rebalanceColumnPositions(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  statusId: string,
+): Promise<void> {
+  const rows = await tx.task.findMany({
+    where: { projectId, statusId, archivedAt: null },
+    orderBy: [{ boardPosition: 'asc' }, { updatedAt: 'desc' }, { id: 'asc' }],
+    select: { id: true },
+  });
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!;
+    // updateMany avoids Prisma @updatedAt auto-bump for unrelated tasks.
+    await tx.task.updateMany({
+      where: { id: row.id, projectId },
+      data: { boardPosition: (index + 1) * BOARD_POSITION_STEP },
+    });
+  }
+}
+
+async function computeMovedBoardPosition(
+  tx: Prisma.TransactionClient,
+  params: {
+    projectId: string;
+    statusId: string;
+    taskId: string;
+    beforeTaskId?: string | null | undefined;
+    afterTaskId?: string | null | undefined;
+  },
+): Promise<number> {
+  const { projectId, statusId, taskId, beforeTaskId, afterTaskId } = params;
+  assertValidAnchorIds({ taskId, beforeTaskId, afterTaskId });
+
+  const anchorIds = [beforeTaskId, afterTaskId].filter((id): id is string => !!id);
+  const anchors =
+    anchorIds.length === 0
+      ? []
+      : await tx.task.findMany({
+          where: { id: { in: anchorIds }, projectId, statusId, archivedAt: null },
+          select: { id: true, boardPosition: true },
+        });
+
+  const byId = new Map(anchors.map((a) => [a.id, a]));
+  const before = beforeTaskId ? (byId.get(beforeTaskId) ?? null) : null;
+  const after = afterTaskId ? (byId.get(afterTaskId) ?? null) : null;
+
+  if (beforeTaskId && !before) {
+    throw new AppError(409, 'TASK_MOVE_CONFLICT', 'Board order changed. Refresh and try again.');
+  }
+  if (afterTaskId && !after) {
+    throw new AppError(409, 'TASK_MOVE_CONFLICT', 'Board order changed. Refresh and try again.');
+  }
+
+  // No anchors: place at top of column (most visible, consistent with create/status-change).
+  if (!before && !after) {
+    return getTopBoardPosition(tx, projectId, statusId);
+  }
+
+  // Place before `after` anchor (i.e. after comes immediately after moved task).
+  if (!before && after) {
+    const prev = await tx.task.findFirst({
+      where: {
+        projectId,
+        statusId,
+        archivedAt: null,
+        id: { not: taskId },
+        OR: [
+          { boardPosition: { lt: after.boardPosition } },
+          {
+            boardPosition: after.boardPosition,
+            id: { lt: after.id },
+          },
+        ],
+      },
+      orderBy: [{ boardPosition: 'desc' }, { updatedAt: 'asc' }, { id: 'desc' }],
+      select: { id: true, boardPosition: true },
+    });
+    if (!prev) {
+      return after.boardPosition - BOARD_POSITION_STEP;
+    }
+    if (afterTaskId && prev.id === afterTaskId) {
+      // Should not happen, but guard.
+      return after.boardPosition - BOARD_POSITION_STEP;
+    }
+    const gap = after.boardPosition - prev.boardPosition;
+    if (gap > 1) {
+      return prev.boardPosition + Math.floor(gap / 2);
+    }
+    await rebalanceColumnPositions(tx, projectId, statusId);
+    return computeMovedBoardPosition(tx, {
+      projectId,
+      statusId,
+      taskId,
+      beforeTaskId,
+      afterTaskId,
+    });
+  }
+
+  // Place after `before` anchor.
+  if (before && !after) {
+    const next = await tx.task.findFirst({
+      where: {
+        projectId,
+        statusId,
+        archivedAt: null,
+        id: { not: taskId },
+        OR: [
+          { boardPosition: { gt: before.boardPosition } },
+          {
+            boardPosition: before.boardPosition,
+            id: { gt: before.id },
+          },
+        ],
+      },
+      orderBy: [{ boardPosition: 'asc' }, { updatedAt: 'desc' }, { id: 'asc' }],
+      select: { id: true, boardPosition: true },
+    });
+    if (!next) {
+      return before.boardPosition + BOARD_POSITION_STEP;
+    }
+    const gap = next.boardPosition - before.boardPosition;
+    if (gap > 1) {
+      return before.boardPosition + Math.floor(gap / 2);
+    }
+    await rebalanceColumnPositions(tx, projectId, statusId);
+    return computeMovedBoardPosition(tx, {
+      projectId,
+      statusId,
+      taskId,
+      beforeTaskId,
+      afterTaskId,
+    });
+  }
+
+  // Both anchors provided: validate adjacency/order and place between.
+  if (before && after) {
+    if (before.id === after.id) {
+      throw new AppError(
+        400,
+        'TASK_MOVE_INVALID_ANCHOR',
+        'Move anchors must reference different tasks',
+      );
+    }
+    // Ensure before comes before after in current order.
+    const beforeFirst =
+      before.boardPosition < after.boardPosition ||
+      (before.boardPosition === after.boardPosition && before.id < after.id);
+    if (!beforeFirst) {
+      throw new AppError(400, 'TASK_MOVE_INVALID_ANCHOR', 'Move anchors are in an invalid order');
+    }
+
+    // Validate no visible active task exists between anchors (stale context guard).
+    const middle = await tx.task.findFirst({
+      where: {
+        projectId,
+        statusId,
+        archivedAt: null,
+        id: { notIn: [taskId, before.id, after.id] },
+        AND: [
+          {
+            OR: [
+              { boardPosition: { gt: before.boardPosition } },
+              { boardPosition: before.boardPosition, id: { gt: before.id } },
+            ],
+          },
+          {
+            OR: [
+              { boardPosition: { lt: after.boardPosition } },
+              { boardPosition: after.boardPosition, id: { lt: after.id } },
+            ],
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    if (middle) {
+      throw new AppError(409, 'TASK_MOVE_CONFLICT', 'Board order changed. Refresh and try again.');
+    }
+
+    const gap = after.boardPosition - before.boardPosition;
+    if (gap > 1) {
+      return before.boardPosition + Math.floor(gap / 2);
+    }
+    await rebalanceColumnPositions(tx, projectId, statusId);
+    return computeMovedBoardPosition(tx, {
+      projectId,
+      statusId,
+      taskId,
+      beforeTaskId,
+      afterTaskId,
+    });
+  }
+
+  return getTopBoardPosition(tx, projectId, statusId);
+}
+
 function buildTaskOrderBy(
   sort: TaskListSort,
   direction: Prisma.SortOrder,
@@ -757,7 +1128,7 @@ export async function getProjectBoard(
         where: {
           AND: [{ projectId, archivedAt: null, statusId: status.id }, metadataWhere],
         },
-        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        orderBy: [{ boardPosition: 'asc' }, { updatedAt: 'desc' }, { id: 'asc' }],
         take: query.limit,
         select: taskListItemSelect,
       });

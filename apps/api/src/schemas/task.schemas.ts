@@ -57,6 +57,18 @@ export const updateTaskSchema = z
     message: 'At least one task field is required',
   });
 
+export const moveTaskSchema = z
+  .object({
+    statusId: z.string().min(1).max(64),
+    beforeTaskId: z.string().min(1).max(64).nullable().optional(),
+    afterTaskId: z.string().min(1).max(64).nullable().optional(),
+    expectedUpdatedAt: z.string().datetime({ offset: true }),
+  })
+  .refine((value) => !(value.beforeTaskId != null && value.beforeTaskId === value.afterTaskId), {
+    message: 'beforeTaskId and afterTaskId must be different',
+    path: ['afterTaskId'],
+  });
+
 export const taskListSortSchema = z.enum(['createdAt', 'updatedAt', 'dueDate', 'priority', 'key']);
 export const taskListDirectionSchema = z.enum(['asc', 'desc']);
 export const taskArchivedFilterSchema = z.enum(['ACTIVE', 'ARCHIVED', 'ALL']);
@@ -84,6 +96,7 @@ export const taskListQuerySchema = z.object({
 export type TaskParamInput = z.infer<typeof taskParamSchema>;
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+export type MoveTaskInput = z.infer<typeof moveTaskSchema>;
 export type TaskPriorityInput = z.infer<typeof taskPrioritySchema>;
 export type TaskListQueryInput = z.infer<typeof taskListQuerySchema>;
 export type TaskListSort = z.infer<typeof taskListSortSchema>;
