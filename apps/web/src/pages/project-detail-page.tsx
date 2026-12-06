@@ -312,9 +312,12 @@ export function ProjectDetailPage() {
           <CardTitle>Project navigation</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" disabled aria-disabled="true">
-            Board (coming soon)
-          </Button>
+          <Link
+            to={`/app/projects/${projectId}/board?workspaceId=${encodeURIComponent(workspaceId)}`}
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            Board
+          </Link>
           <Link
             to={`/app/projects/${projectId}/tasks?workspaceId=${encodeURIComponent(workspaceId)}`}
             className={buttonVariants({ variant: 'secondary', size: 'sm' })}

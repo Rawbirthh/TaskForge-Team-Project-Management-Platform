@@ -163,6 +163,12 @@ export function TaskListPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={`/app/projects/${projectId}/board?workspaceId=${encodeURIComponent(workspaceId)}`}
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            Board
+          </Link>
           <Link to={backHref} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
             Back to project
           </Link>

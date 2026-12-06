@@ -18,6 +18,8 @@ import type {
   TaskListSort,
   UpdateTaskInput,
 } from '../schemas/task.schemas.js';
+import type { BoardQueryInput } from '../schemas/board.schemas.js';
+import { ensureWorkflowStatusDefaults } from './workflow-status.service.js';
 
 const taskSelect = {
   id: true,
@@ -670,6 +672,120 @@ function buildTaskOrderBy(
  * the actor must currently be able to read the project. Filter values are
  * already parsed and allowlisted by `taskListQuerySchema`.
  */
+export interface TaskBoardStatusDto {
+  id: string;
+  key: string;
+  name: string;
+  category: WorkflowStatusCategory;
+  color: string | null;
+  position: number;
+}
+
+export interface TaskBoardColumnDto {
+  status: TaskBoardStatusDto;
+  total: number;
+  items: TaskListItemDto[];
+  hasMore: boolean;
+}
+
+export interface TaskBoardDto {
+  projectId: string;
+  limit: number;
+  total: number;
+  columns: TaskBoardColumnDto[];
+}
+
+export async function getProjectBoard(
+  workspaceId: string,
+  projectId: string,
+  actorUserId: string,
+  query: BoardQueryInput,
+): Promise<TaskBoardDto> {
+  const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+
+  if (access.projectStatus !== 'ARCHIVED') {
+    await ensureWorkflowStatusDefaults(projectId);
+  }
+
+  const activeStatuses = await prisma.projectWorkflowStatus.findMany({
+    where: { projectId, isActive: true },
+    orderBy: [{ position: 'asc' }, { id: 'asc' }],
+    take: 50,
+    select: { id: true, key: true, name: true, category: true, color: true, position: true },
+  });
+
+  if (activeStatuses.length === 0) {
+    return { projectId, limit: query.limit, total: 0, columns: [] };
+  }
+
+  const actor = await prisma.user.findUnique({
+    where: { id: actorUserId },
+    select: { timeZone: true },
+  });
+  const referenceDate = todayInTimeZone(actor?.timeZone ?? 'UTC');
+
+  const metadataWhere = buildTaskMetadataWhere(
+    {
+      ...(query.assigneeId !== undefined
+        ? { assigneeId: query.assigneeId === 'UNASSIGNED' ? null : query.assigneeId }
+        : {}),
+      ...(query.priority ? { priority: [query.priority] } : {}),
+      ...(query.labelId ? { labelId: query.labelId } : {}),
+      ...(query.due ? { due: query.due } : {}),
+    },
+    { referenceDate, projectId },
+  );
+
+  const sharedWhere: Prisma.TaskWhereInput = {
+    AND: [
+      { projectId, archivedAt: null, statusId: { in: activeStatuses.map((s) => s.id) } },
+      metadataWhere,
+    ],
+  };
+
+  const counts = await prisma.task.groupBy({
+    by: ['statusId'],
+    where: sharedWhere,
+    _count: { _all: true },
+  });
+  const countByStatusId = new Map(counts.map((row) => [row.statusId, row._count._all]));
+
+  const columns = await Promise.all(
+    activeStatuses.map(async (status) => {
+      const total = countByStatusId.get(status.id) ?? 0;
+      const rows = await prisma.task.findMany({
+        where: {
+          AND: [{ projectId, archivedAt: null, statusId: status.id }, metadataWhere],
+        },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: query.limit,
+        select: taskListItemSelect,
+      });
+      const items = rows.map((row) => toBaseDto(row as unknown as Omit<TaskRow, 'description'>));
+      return {
+        status: {
+          id: status.id,
+          key: status.key,
+          name: status.name,
+          category: status.category,
+          color: status.color,
+          position: status.position,
+        },
+        total,
+        items,
+        hasMore: total > items.length,
+      };
+    }),
+  );
+
+  return {
+    projectId,
+    limit: query.limit,
+    total: columns.reduce((sum, column) => sum + column.total, 0),
+    columns,
+  };
+}
+
 export async function listTasks(
   workspaceId: string,
   projectId: string,

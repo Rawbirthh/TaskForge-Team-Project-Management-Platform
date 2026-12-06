@@ -15,7 +15,7 @@ export function canWriteTasks(access: ProjectAccess): boolean {
   );
 }
 
-/** Keep task detail, project overview, and project DTOs in sync after task writes. */
+/** Keep task detail, list, board, project overview, and project DTOs in sync after task writes. */
 export async function invalidateTaskData(
   queryClient: QueryClient,
   workspaceId: string,
@@ -24,6 +24,7 @@ export async function invalidateTaskData(
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['task', workspaceId, projectId] }),
     queryClient.invalidateQueries({ queryKey: ['tasks', workspaceId, projectId] }),
+    queryClient.invalidateQueries({ queryKey: ['board', workspaceId, projectId] }),
     queryClient.invalidateQueries({ queryKey: ['project-overview', workspaceId, projectId] }),
     queryClient.invalidateQueries({ queryKey: ['project', workspaceId, projectId] }),
     queryClient.invalidateQueries({ queryKey: ['projects', workspaceId] }),

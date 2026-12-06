@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildTaskMetadataWhere, escapeLikePattern } from '../src/services/task.service.js';
 import { todayInTimeZone } from '../src/lib/calendar-date.js';
+import { boardQuerySchema } from '../src/schemas/board.schemas.js';
 
 describe('buildTaskMetadataWhere (Feature 15 shared filter logic)', () => {
   it('T23: ignores unknown keys and empty values', () => {
@@ -82,5 +83,38 @@ describe('task list helpers (Feature 16)', () => {
   it('falls back to UTC for an invalid time zone', () => {
     const instant = new Date('2026-06-01T12:00:00.000Z');
     expect(todayInTimeZone('Not/AZone', instant)).toBe('2026-06-01');
+  });
+});
+
+describe('boardQuerySchema (Feature 17)', () => {
+  it('applies defaults and bounds', () => {
+    expect(boardQuerySchema.parse({})).toEqual({ limit: 20 });
+    expect(boardQuerySchema.parse({ limit: '50' })).toEqual({ limit: 50 });
+  });
+
+  it('accepts supported filters', () => {
+    expect(
+      boardQuerySchema.parse({
+        limit: 10,
+        assigneeId: 'UNASSIGNED',
+        priority: 'HIGH',
+        labelId: 'lbl_1',
+        due: 'OVERDUE',
+      }),
+    ).toEqual({
+      limit: 10,
+      assigneeId: 'UNASSIGNED',
+      priority: 'HIGH',
+      labelId: 'lbl_1',
+      due: 'OVERDUE',
+    });
+  });
+
+  it('rejects invalid values', () => {
+    expect(() => boardQuerySchema.parse({ limit: 0 })).toThrow();
+    expect(() => boardQuerySchema.parse({ limit: 51 })).toThrow();
+    expect(() => boardQuerySchema.parse({ priority: 'NOPE' })).toThrow();
+    expect(() => boardQuerySchema.parse({ due: 'TOMORROW' })).toThrow();
+    expect(() => boardQuerySchema.parse({ assigneeId: '' })).toThrow();
   });
 });

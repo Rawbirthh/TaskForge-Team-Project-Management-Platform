@@ -169,6 +169,15 @@ async function seedDefaults(projectId: string, tx: Prisma.TransactionClient): Pr
   });
 }
 
+/**
+ * Idempotent default-workflow seed for a project. Safe to call concurrently;
+ * a unique-constraint race is treated as a successful backfill. Callers must
+ * skip archived projects (Feature 13 list behavior; Feature 17 board read).
+ */
+export async function ensureWorkflowStatusDefaults(projectId: string): Promise<void> {
+  await ensureDefaults(projectId);
+}
+
 async function ensureDefaults(projectId: string): Promise<void> {
   const count = await prisma.projectWorkflowStatus.count({ where: { projectId } });
   if (count > 0) return;

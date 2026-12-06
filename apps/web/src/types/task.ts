@@ -104,3 +104,34 @@ export interface TaskListResponse {
   limit: number;
   total: number;
 }
+
+/** Board filters are single-value (Feature 17). No search/sort/archived/page. */
+export interface TaskBoardFilters {
+  assigneeId?: string | undefined;
+  priority?: TaskPriority | undefined;
+  labelId?: string | undefined;
+  due?: TaskDueFilter | undefined;
+}
+
+export interface TaskBoardStatus {
+  id: string;
+  key: string;
+  name: string;
+  category: WorkflowStatusCategory;
+  color: string | null;
+  position: number;
+}
+
+export interface TaskBoardColumn {
+  status: TaskBoardStatus;
+  total: number;
+  items: TaskListItem[];
+  hasMore: boolean;
+}
+
+export interface TaskBoardResponse {
+  projectId: string;
+  limit: number;
+  total: number;
+  columns: TaskBoardColumn[];
+}

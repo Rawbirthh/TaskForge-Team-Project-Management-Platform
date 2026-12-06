@@ -1,0 +1,101 @@
+import { Link } from 'react-router';
+import { Badge } from '@/components/ui/badge';
+import { TASK_PRIORITY_LABELS, TASK_PRIORITY_VARIANTS } from '@/components/tasks/task-priority';
+import type { TaskBoardStatus, TaskListItem } from '@/types/task';
+
+interface TaskBoardCardProps {
+  task: TaskListItem;
+  workspaceId: string;
+  projectId: string;
+  statuses: TaskBoardStatus[];
+  canWrite: boolean;
+  isPending: boolean;
+  onStatusChange: (taskId: string, statusId: string) => void;
+}
+
+function formatDate(value: string | null): string {
+  if (!value) return 'No due date';
+  return value;
+}
+
+export function TaskBoardCard({
+  task,
+  workspaceId,
+  projectId,
+  statuses,
+  canWrite,
+  isPending,
+  onStatusChange,
+}: TaskBoardCardProps) {
+  const detailHref = `/app/projects/${projectId}/tasks/${task.id}?workspaceId=${encodeURIComponent(workspaceId)}`;
+
+  return (
+    <li className="rounded-lg border border-line bg-surface p-3 shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-muted">{task.key}</p>
+          <Link
+            to={detailHref}
+            className="mt-1 block text-sm font-semibold text-ink underline-offset-4 hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+          >
+            {task.title}
+          </Link>
+        </div>
+        <Badge variant={TASK_PRIORITY_VARIANTS[task.priority]}>
+          {TASK_PRIORITY_LABELS[task.priority]}
+        </Badge>
+      </div>
+
+      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+        <div>
+          <dt className="text-muted">Assignee</dt>
+          <dd className="mt-0.5 text-ink">{task.assignee?.displayName ?? 'Unassigned'}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Due</dt>
+          <dd className="mt-0.5 text-ink">{formatDate(task.dueDate)}</dd>
+        </div>
+        {task.estimate !== null ? (
+          <div>
+            <dt className="text-muted">Estimate</dt>
+            <dd className="mt-0.5 text-ink">{task.estimate}</dd>
+          </div>
+        ) : null}
+      </dl>
+
+      <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Labels">
+        {task.labels.length > 0 ? (
+          task.labels.map((label) => (
+            <Badge key={label.id} variant="neutral">
+              {label.name}
+            </Badge>
+          ))
+        ) : (
+          <span className="text-xs text-muted">No labels</span>
+        )}
+      </div>
+
+      {canWrite ? (
+        <label className="mt-3 block">
+          <span className="sr-only">Move {task.key} to status</span>
+          <select
+            className="flex h-9 w-full rounded-md border border-line bg-surface px-2 text-xs text-ink transition-[border-color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            value={task.statusId}
+            disabled={isPending}
+            aria-label={`Move ${task.key} to status`}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next && next !== task.statusId) onStatusChange(task.id, next);
+            }}
+          >
+            {statuses.map((status) => (
+              <option key={status.id} value={status.id}>
+                {status.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+    </li>
+  );
+}

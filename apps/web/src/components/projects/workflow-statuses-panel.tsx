@@ -67,7 +67,10 @@ export function WorkflowStatusesPanel({
       setDialogOpen(false);
       setFormError(null);
       resetForm();
-      await queryClient.invalidateQueries({ queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey: ['board', workspaceId, projectId] }),
+      ]);
       toast.success('Workflow status created.');
     },
     onError: (error: unknown) => {
@@ -83,7 +86,10 @@ export function WorkflowStatusesPanel({
       setEditing(null);
       setFormError(null);
       resetForm();
-      await queryClient.invalidateQueries({ queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey: ['board', workspaceId, projectId] }),
+      ]);
       toast.success('Workflow status updated.');
     },
     onError: (error: unknown) => {
@@ -95,7 +101,10 @@ export function WorkflowStatusesPanel({
     mutationFn: (statusIds: string[]) =>
       reorderWorkflowStatuses(workspaceId, projectId, { statusIds }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey: ['board', workspaceId, projectId] }),
+      ]);
     },
     onError: (error: unknown) => {
       toast.error(getProjectErrorMessage(error, 'Failed to reorder statuses.'));
@@ -105,7 +114,10 @@ export function WorkflowStatusesPanel({
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteWorkflowStatus(workspaceId, projectId, id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey: ['board', workspaceId, projectId] }),
+      ]);
       toast.success('Workflow status deleted.');
     },
     onError: (error: unknown) => {

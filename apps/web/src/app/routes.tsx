@@ -12,6 +12,7 @@ import { ProjectCreatePage } from '@/pages/project-create-page';
 import { ProjectDetailPage } from '@/pages/project-detail-page';
 import { TaskDetailPage } from '@/pages/task-detail-page';
 import { TaskListPage } from '@/pages/task-list-page';
+import { TaskBoardPage } from '@/pages/task-board-page';
 import { AcceptInvitationPage } from '@/pages/accept-invitation-page';
 import { ForgotPasswordPage } from '@/pages/forgot-password-page';
 import { LandingPage } from '@/pages/landing-page';
@@ -86,6 +87,7 @@ export const routes: RouteObject[] = [
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'projects/new', element: <ProjectCreatePage /> },
           { path: 'projects/:projectId', element: <ProjectDetailPage /> },
+          { path: 'projects/:projectId/board', element: <TaskBoardPage /> },
           { path: 'projects/:projectId/tasks', element: <TaskListPage /> },
           { path: 'projects/:projectId/tasks/:taskId', element: <TaskDetailPage /> },
           { path: 'workspaces/new', element: <WorkspaceCreatePage /> },

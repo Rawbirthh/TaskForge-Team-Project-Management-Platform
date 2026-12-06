@@ -2,6 +2,8 @@ import { apiRequest } from '@/lib/api-client';
 import type {
   CreateTaskInput,
   Task,
+  TaskBoardFilters,
+  TaskBoardResponse,
   TaskListFilters,
   TaskListResponse,
   UpdateTaskInput,
@@ -38,6 +40,26 @@ export function listTasks(
   if (filters.due) params.set('due', filters.due);
 
   return apiRequest<TaskListResponse>(`${taskPath(workspaceId, projectId)}?${params.toString()}`);
+}
+
+/**
+ * Bounded board projection. One page per column (default 20, max 50); empty
+ * filters are omitted. The server is authoritative for scoping and counts.
+ */
+export function getProjectBoard(
+  workspaceId: string,
+  projectId: string,
+  filters: TaskBoardFilters = {},
+  limit = 20,
+): Promise<TaskBoardResponse> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (filters.assigneeId) params.set('assigneeId', filters.assigneeId);
+  if (filters.priority) params.set('priority', filters.priority);
+  if (filters.labelId) params.set('labelId', filters.labelId);
+  if (filters.due) params.set('due', filters.due);
+  return apiRequest<TaskBoardResponse>(
+    `/workspaces/${workspaceId}/projects/${projectId}/board?${params.toString()}`,
+  );
 }
 
 export function getTask(
