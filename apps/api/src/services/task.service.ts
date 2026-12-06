@@ -5,7 +5,7 @@ import {
   type TaskPriority,
   type WorkflowStatusCategory,
 } from '../generated/prisma/client.js';
-import { canReadProjectAccess, canWriteTaskAccess } from '../policies/workspace.policy.js';
+import { canWriteTaskAccess } from '../policies/workspace.policy.js';
 import {
   assertProjectNotArchived,
   resolveProjectAccess,
@@ -15,6 +15,7 @@ import { todayInTimeZone } from '../lib/calendar-date.js';
 import type {
   CreateTaskInput,
   MoveTaskInput,
+  SubtaskListQueryInput,
   TaskListQueryInput,
   TaskListSort,
   UpdateTaskInput,
@@ -42,6 +43,10 @@ const taskSelect = {
   estimate: true,
   labels: {
     select: { label: { select: { id: true, name: true, color: true } } },
+  },
+  parentTaskId: true,
+  parentTask: {
+    select: { id: true, key: true, title: true, archivedAt: true },
   },
   archivedAt: true,
   createdAt: true,
@@ -72,6 +77,7 @@ const taskListItemSelect = {
   labels: {
     select: { label: { select: { id: true, name: true, color: true } } },
   },
+  parentTaskId: true,
   archivedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -100,15 +106,31 @@ interface TaskRow {
   dueDate: Date | null;
   estimate: number | null;
   labels: Array<{ label: { id: string; name: string; color: string | null } }>;
+  parentTaskId: string | null;
+  parentTask: { id: string; key: string; title: string; archivedAt: Date | null } | null;
   archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
+type TaskListRow = Omit<TaskRow, 'description' | 'parentTask'>;
+
 export interface TaskLabelDto {
   id: string;
   name: string;
   color: string | null;
+}
+
+export interface TaskParentSummaryDto {
+  id: string;
+  key: string;
+  title: string;
+  archivedAt: string | null;
+}
+
+export interface SubtaskProgressDto {
+  total: number;
+  completed: number;
 }
 
 export interface TaskDto {
@@ -134,6 +156,9 @@ export interface TaskDto {
   dueDate: string | null;
   estimate: number | null;
   labels: TaskLabelDto[];
+  parentTaskId: string | null;
+  parent: TaskParentSummaryDto | null;
+  subtaskProgress: SubtaskProgressDto;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -143,10 +168,19 @@ export interface TaskResult {
   task: TaskDto;
 }
 
-/** Public list DTO: the detail DTO minus the heavy `description` field. */
-export type TaskListItemDto = Omit<TaskDto, 'description'>;
+/** Public list DTO: the detail DTO minus the heavy `description` field and detail-only relations. */
+export type TaskListItemDto = Omit<TaskDto, 'description' | 'parent' | 'subtaskProgress'>;
 
 export interface TaskListResult {
+  items: TaskListItemDto[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface SubtaskListResult {
+  parentTaskId: string;
+  progress: SubtaskProgressDto;
   items: TaskListItemDto[];
   page: number;
   limit: number;
@@ -169,7 +203,7 @@ function assertDateOrder(startDate: string | null, dueDate: string | null): void
   }
 }
 
-function toBaseDto(row: Omit<TaskRow, 'description'>): TaskListItemDto {
+function toBaseDto(row: TaskListRow): TaskListItemDto {
   return {
     id: row.id,
     workspaceId: row.workspaceId,
@@ -198,14 +232,28 @@ function toBaseDto(row: Omit<TaskRow, 'description'>): TaskListItemDto {
         color: link.label.color,
       }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+    parentTaskId: row.parentTaskId,
     archivedAt: row.archivedAt === null ? null : row.archivedAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-function toDto(row: TaskRow): TaskDto {
-  return { description: row.description, ...toBaseDto(row) };
+function toDto(row: TaskRow, subtaskProgress: SubtaskProgressDto): TaskDto {
+  return {
+    description: row.description,
+    ...toBaseDto(row),
+    parent: row.parentTask
+      ? {
+          id: row.parentTask.id,
+          key: row.parentTask.key,
+          title: row.parentTask.title,
+          archivedAt:
+            row.parentTask.archivedAt === null ? null : row.parentTask.archivedAt.toISOString(),
+        }
+      : null,
+    subtaskProgress,
+  };
 }
 
 function assertWriteAccess(access: ProjectAccessContext): void {
@@ -228,8 +276,9 @@ function invalidAssignee(): AppError {
 
 /**
  * An assignee must currently be an active, non-guest workspace member with
- * read access to this project. Evaluated for the target user, never trusted
- * from the request. Historical assignments are not affected by later revocation.
+ * task-write access to this project (not read-only/viewer). Evaluated for the
+ * target user, never trusted from the request. Historical assignments are not
+ * affected by later revocation.
  */
 async function assertEligibleAssignee(
   db: Db,
@@ -247,7 +296,7 @@ async function assertEligibleAssignee(
 
   const project = await db.project.findFirst({
     where: { id: projectId, workspaceId },
-    select: { visibility: true, createdByUserId: true },
+    select: { createdByUserId: true },
   });
   if (!project) {
     throw invalidAssignee();
@@ -255,20 +304,12 @@ async function assertEligibleAssignee(
 
   const membershipRow = await db.projectMembership.findUnique({
     where: { projectId_userId: { projectId, userId: assigneeId } },
-    select: { status: true },
+    select: { status: true, role: true },
   });
   const isCreatorWithoutRow = !membershipRow && project.createdByUserId === assigneeId;
-  const hasActiveMembership =
-    (!!membershipRow && membershipRow.status === 'ACTIVE') || isCreatorWithoutRow;
+  const projectRole = membershipRow?.status === 'ACTIVE' ? membershipRow.role : null;
 
-  if (
-    !canReadProjectAccess(
-      workspaceMembership.role,
-      project.visibility,
-      hasActiveMembership,
-      isCreatorWithoutRow,
-    )
-  ) {
+  if (!canWriteTaskAccess(workspaceMembership.role, projectRole, isCreatorWithoutRow)) {
     throw invalidAssignee();
   }
 }
@@ -361,6 +402,55 @@ function isTaskKeyCollision(error: unknown): boolean {
   );
 }
 
+async function getSubtaskProgress(
+  db: Pick<Prisma.TransactionClient, 'task'>,
+  projectId: string,
+  parentTaskId: string,
+): Promise<SubtaskProgressDto> {
+  const [total, completed] = await Promise.all([
+    db.task.count({
+      where: { projectId, parentTaskId, archivedAt: null },
+    }),
+    db.task.count({
+      where: {
+        projectId,
+        parentTaskId,
+        archivedAt: null,
+        status: { category: 'DONE' },
+      },
+    }),
+  ]);
+  return { total, completed };
+}
+
+async function resolveParentTaskForCreate(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  parentTaskId: string,
+): Promise<void> {
+  const parent = await tx.task.findFirst({
+    where: { id: parentTaskId, projectId },
+    select: { id: true, parentTaskId: true, archivedAt: true },
+  });
+  if (!parent) {
+    throw new AppError(404, 'TASK_NOT_FOUND', 'Parent task not found');
+  }
+  if (parent.archivedAt !== null) {
+    throw new AppError(
+      409,
+      'PARENT_TASK_ARCHIVED',
+      'Archived parent tasks cannot receive subtasks',
+    );
+  }
+  if (parent.parentTaskId !== null) {
+    throw new AppError(
+      400,
+      'INVALID_PARENT_TASK',
+      'Subtasks cannot have subtasks (one level only)',
+    );
+  }
+}
+
 async function findTask(taskId: string, projectId: string): Promise<TaskRow> {
   const row = await prisma.task.findFirst({
     where: { id: taskId, projectId },
@@ -372,6 +462,12 @@ async function findTask(taskId: string, projectId: string): Promise<TaskRow> {
   return row;
 }
 
+async function toTaskResult(taskId: string, projectId: string): Promise<TaskResult> {
+  const task = await findTask(taskId, projectId);
+  const subtaskProgress = await getSubtaskProgress(prisma, projectId, taskId);
+  return { task: toDto(task, subtaskProgress) };
+}
+
 export async function getTask(
   workspaceId: string,
   projectId: string,
@@ -379,7 +475,9 @@ export async function getTask(
   actorUserId: string,
 ): Promise<TaskResult> {
   await resolveProjectAccess(workspaceId, projectId, actorUserId);
-  return { task: toDto(await findTask(taskId, projectId)) };
+  const task = await findTask(taskId, projectId);
+  const subtaskProgress = await getSubtaskProgress(prisma, projectId, taskId);
+  return { task: toDto(task, subtaskProgress) };
 }
 
 export async function createTask(
@@ -423,6 +521,10 @@ export async function createTask(
         const labelIds =
           input.labelIds === undefined ? [] : await resolveLabelIds(tx, projectId, input.labelIds);
 
+        if (input.parentTaskId) {
+          await resolveParentTaskForCreate(tx, projectId, input.parentTaskId);
+        }
+
         await tx.$queryRaw`SELECT id FROM project_workflow_statuses WHERE id = ${statusId} AND project_id = ${projectId} FOR UPDATE`;
         const boardPosition = await getTopBoardPosition(tx, projectId, statusId);
 
@@ -440,6 +542,7 @@ export async function createTask(
             dueDate: fromDateOnly(input.dueDate),
             estimate: input.estimate ?? null,
             boardPosition,
+            parentTaskId: input.parentTaskId ?? null,
             createdByUserId: actorUserId,
           },
           select: taskSelect,
@@ -452,7 +555,7 @@ export async function createTask(
         // Re-read so the DTO includes the freshly inserted label links.
         return await tx.task.findUniqueOrThrow({ where: { id: created.id }, select: taskSelect });
       });
-      return { task: toDto(row) };
+      return { task: toDto(row, { total: 0, completed: 0 }) };
     } catch (error) {
       if (isTaskKeyCollision(error)) {
         if (attempt < 2) continue;
@@ -562,7 +665,7 @@ export async function updateTask(
     }
   });
 
-  return { task: toDto(await findTask(taskId, projectId)) };
+  return toTaskResult(taskId, projectId);
 }
 
 export async function moveTask(
@@ -671,7 +774,7 @@ export async function moveTask(
     }
   });
 
-  return { task: toDto(await findTask(taskId, projectId)) };
+  return toTaskResult(taskId, projectId);
 }
 
 async function setArchived(
@@ -694,7 +797,7 @@ async function setArchived(
   }
   if (archived === (current.archivedAt !== null)) {
     // Idempotent: already in the requested state.
-    return { task: toDto(await findTask(taskId, projectId)) };
+    return toTaskResult(taskId, projectId);
   }
 
   await prisma.task.updateMany({
@@ -702,7 +805,7 @@ async function setArchived(
     data: { archivedAt: archived ? new Date() : null },
   });
 
-  return { task: toDto(await findTask(taskId, projectId)) };
+  return toTaskResult(taskId, projectId);
 }
 
 export function archiveTask(
@@ -1066,6 +1169,49 @@ export interface TaskBoardDto {
   columns: TaskBoardColumnDto[];
 }
 
+export async function listSubtasks(
+  workspaceId: string,
+  projectId: string,
+  parentTaskId: string,
+  actorUserId: string,
+  query: SubtaskListQueryInput,
+): Promise<SubtaskListResult> {
+  await resolveProjectAccess(workspaceId, projectId, actorUserId);
+
+  const parent = await prisma.task.findFirst({
+    where: { id: parentTaskId, projectId },
+    select: { id: true },
+  });
+  if (!parent) {
+    throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
+  }
+
+  const where: Prisma.TaskWhereInput = { projectId, parentTaskId };
+  if (query.archived === 'ACTIVE') where.archivedAt = null;
+  else if (query.archived === 'ARCHIVED') where.archivedAt = { not: null };
+
+  const [rows, total, progress] = await Promise.all([
+    prisma.task.findMany({
+      where,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+      select: taskListItemSelect,
+    }),
+    prisma.task.count({ where }),
+    getSubtaskProgress(prisma, projectId, parentTaskId),
+  ]);
+
+  return {
+    parentTaskId,
+    progress,
+    items: rows.map((row) => toBaseDto(row)),
+    page: query.page,
+    limit: query.limit,
+    total,
+  };
+}
+
 export async function getProjectBoard(
   workspaceId: string,
   projectId: string,
@@ -1132,7 +1278,7 @@ export async function getProjectBoard(
         take: query.limit,
         select: taskListItemSelect,
       });
-      const items = rows.map((row) => toBaseDto(row as unknown as Omit<TaskRow, 'description'>));
+      const items = rows.map((row) => toBaseDto(row));
       return {
         status: {
           id: status.id,

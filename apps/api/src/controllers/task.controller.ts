@@ -3,6 +3,7 @@ import {
   archiveTask,
   createTask,
   getTask,
+  listSubtasks,
   listTasks,
   moveTask,
   restoreTask,
@@ -13,6 +14,7 @@ import { projectIdParamSchema } from '../schemas/project.schemas.js';
 import {
   createTaskSchema,
   moveTaskSchema,
+  subtaskListQuerySchema,
   taskListQuerySchema,
   taskParamSchema,
   updateTaskSchema,
@@ -52,6 +54,30 @@ export const taskController = {
           'params',
         );
         const result = await getTask(params.workspaceId, params.projectId, params.taskId, userId);
+        res.status(200).json({ data: result });
+      } catch (error) {
+        next(error);
+      }
+    },
+  ],
+
+  listSubtasks: [
+    validate({ params: taskParamSchema, query: subtaskListQuerySchema }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const userId = requireRequestAuth(req);
+        const params = getValidated<{ workspaceId: string; projectId: string; taskId: string }>(
+          req,
+          'params',
+        );
+        const query = getValidated<ReturnType<typeof subtaskListQuerySchema.parse>>(req, 'query');
+        const result = await listSubtasks(
+          params.workspaceId,
+          params.projectId,
+          params.taskId,
+          userId,
+          query,
+        );
         res.status(200).json({ data: result });
       } catch (error) {
         next(error);

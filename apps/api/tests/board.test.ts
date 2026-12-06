@@ -40,6 +40,8 @@ type BoardResponse = { projectId: string; limit: number; total: number; columns:
 
 async function cleanup(): Promise<void> {
   await prisma.taskLabel.deleteMany();
+  // Self-referential FK (parent_task_id) requires deleting child tasks first.
+  await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
   await prisma.task.deleteMany();
   await prisma.projectLabel.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();

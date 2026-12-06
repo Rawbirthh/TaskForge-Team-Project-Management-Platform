@@ -2,6 +2,7 @@ import { apiRequest } from '@/lib/api-client';
 import type {
   CreateTaskInput,
   MoveTaskInput,
+  SubtaskListResponse,
   Task,
   TaskBoardFilters,
   TaskBoardResponse,
@@ -69,6 +70,22 @@ export function getTask(
   taskId: string,
 ): Promise<{ task: Task }> {
   return apiRequest<{ task: Task }>(`${taskPath(workspaceId, projectId)}/${taskId}`);
+}
+
+export function listSubtasks(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  options: { page?: number; limit?: number; archived?: 'ACTIVE' | 'ARCHIVED' | 'ALL' } = {},
+): Promise<SubtaskListResponse> {
+  const params = new URLSearchParams({
+    page: String(options.page ?? 1),
+    limit: String(options.limit ?? 20),
+    archived: options.archived ?? 'ACTIVE',
+  });
+  return apiRequest<SubtaskListResponse>(
+    `${taskPath(workspaceId, projectId)}/${taskId}/subtasks?${params.toString()}`,
+  );
 }
 
 export function createTask(

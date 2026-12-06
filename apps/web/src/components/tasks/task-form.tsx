@@ -46,6 +46,8 @@ interface TaskFormProps {
   projectId: string;
   /** Present in edit mode; omitted for creation. */
   task?: Task | undefined;
+  /** When set, creates a subtask under this parent task. */
+  parentTaskId?: string | undefined;
   triggerLabel?: string;
   submitLabel?: string;
 }
@@ -54,6 +56,7 @@ export function TaskForm({
   workspaceId,
   projectId,
   task,
+  parentTaskId,
   triggerLabel,
   submitLabel,
 }: TaskFormProps) {
@@ -83,8 +86,9 @@ export function TaskForm({
     enabled: open,
   });
 
-  // The project-member DTO exposes the project role, not a workspace role. Guest
-  // filtering is therefore left to the server; the picker lists active members only.
+  // The project-member DTO exposes project role but not workspace role. We
+  // exclude project VIEWERs (read-only) client-side; server still enforces
+  // eligibility (active non-guest member with task-write access).
   const membersQuery = useQuery({
     queryKey: ['project-members', workspaceId, projectId, { status: 'ACTIVE', page: 1 }],
     queryFn: () =>
@@ -153,6 +157,7 @@ export function TaskForm({
   });
 
   const isPending = createMutation.isPending || updateMutation.isPending;
+  const isSubtaskCreate = !isEdit && Boolean(parentTaskId);
   const activeStatuses = [...(statusesQuery.data?.items ?? [])]
     .filter((status) => status.isActive)
     .sort((a, b) => a.position - b.position);
@@ -162,7 +167,7 @@ export function TaskForm({
   const selectedStatusId =
     statusId || (isEdit ? (task?.statusId ?? '') : (defaultStatus?.id ?? ''));
   const activeMembers = (membersQuery.data?.items ?? []).filter(
-    (member) => member.status === 'ACTIVE',
+    (member) => member.status === 'ACTIVE' && member.role !== 'VIEWER',
   );
   const availableLabels = labelsQuery.data?.items ?? [];
   const titleErrorId = `${formId}-title-error`;
@@ -242,6 +247,7 @@ export function TaskForm({
       if (dueDate) input.dueDate = dueDate;
       if (estimateValue !== null) input.estimate = estimateValue;
       if (labelIds.length > 0) input.labelIds = labelIds;
+      if (parentTaskId) input.parentTaskId = parentTaskId;
       createMutation.mutate(input);
     }
   }
@@ -256,16 +262,20 @@ export function TaskForm({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button type="button" size="sm" variant={isEdit ? 'secondary' : 'primary'}>
-          {triggerLabel ?? (isEdit ? 'Edit task' : 'New task')}
+          {triggerLabel ?? (isEdit ? 'Edit task' : isSubtaskCreate ? 'Add subtask' : 'New task')}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isEdit ? 'Edit task' : 'New task'}</DialogTitle>
+          <DialogTitle>
+            {isEdit ? 'Edit task' : isSubtaskCreate ? 'Add subtask' : 'New task'}
+          </DialogTitle>
           <DialogDescription>
             {isEdit
               ? 'Update the task details, ownership, priority, dates, estimate, and labels.'
-              : 'Create a task in this project. A key and default status are assigned by the server.'}
+              : isSubtaskCreate
+                ? 'Create a subtask under this parent task. It follows the normal task lifecycle.'
+                : 'Create a task in this project. A key and default status are assigned by the server.'}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -525,7 +535,8 @@ export function TaskForm({
               Cancel
             </Button>
             <Button type="submit" isLoading={isPending} disabled={!title.trim() || isPending}>
-              {submitLabel ?? (isEdit ? 'Save task' : 'Create task')}
+              {submitLabel ??
+                (isEdit ? 'Save task' : isSubtaskCreate ? 'Create subtask' : 'Create task')}
             </Button>
           </DialogFooter>
         </form>

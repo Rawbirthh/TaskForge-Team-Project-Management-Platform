@@ -105,6 +105,7 @@ function card(overrides: Partial<TaskListItem> = {}): TaskListItem {
     dueDate: '2026-06-10',
     estimate: 3,
     labels: [{ id: 'lb1', name: 'backend', color: '#16a34a' }],
+    parentTaskId: null,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-02T00:00:00.000Z',
@@ -182,6 +183,8 @@ describe('TaskBoardPage (Feature 17)', () => {
         description: null,
         statusId: 's1',
         status: { id: 's1', key: 'TODO', name: 'To Do', category: 'TODO', color: '#64748b' },
+        parent: null,
+        subtaskProgress: { total: 0, completed: 0 },
       },
     });
   });

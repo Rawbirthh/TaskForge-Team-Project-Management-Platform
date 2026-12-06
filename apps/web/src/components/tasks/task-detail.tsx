@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { archiveTask, restoreTask } from '@/features/projects/task-api';
@@ -6,6 +7,7 @@ import { getProjectErrorMessage } from '@/features/projects/project-form-utils';
 import { TaskForm } from '@/components/tasks/task-form';
 import { TaskMetaSummary } from '@/components/tasks/task-meta-summary';
 import { TaskStatusControl } from '@/components/tasks/task-status-control';
+import { TaskSubtasksSection } from '@/components/tasks/task-subtasks-section';
 import { canWriteTasks, invalidateTaskData } from '@/components/tasks/task-utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -98,6 +100,20 @@ export function TaskDetail({
           <h1 className="mt-1 text-2xl font-semibold tracking-tight break-words text-ink">
             {task.title}
           </h1>
+          {task.parent ? (
+            <p className="mt-2 text-sm text-muted">
+              Subtask of{' '}
+              <Link
+                to={`/app/projects/${projectId}/tasks/${task.parent.id}?workspaceId=${encodeURIComponent(workspaceId)}`}
+                className="font-medium text-brand hover:underline"
+              >
+                <span className="font-mono text-xs">{task.parent.key}</span> {task.parent.title}
+              </Link>
+              {task.parent.archivedAt ? (
+                <span className="ml-2 text-warning">(archived)</span>
+              ) : null}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <TaskStatusControl
@@ -189,6 +205,14 @@ export function TaskDetail({
           </dl>
         </CardContent>
       </Card>
+
+      <TaskSubtasksSection
+        workspaceId={workspaceId}
+        projectId={projectId}
+        parentTaskId={task.id}
+        canCreate={projectEditable && task.parentTaskId === null}
+        isArchivedParent={task.archivedAt !== null}
+      />
 
       <Card>
         <CardHeader>

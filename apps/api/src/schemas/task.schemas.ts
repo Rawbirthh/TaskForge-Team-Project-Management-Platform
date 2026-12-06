@@ -39,6 +39,7 @@ export const createTaskSchema = z.object({
   dueDate: dateOnlySchema.nullable().optional(),
   estimate: estimateSchema.nullable().optional(),
   labelIds: labelIdsSchema.optional(),
+  parentTaskId: z.string().min(1).max(64).optional(),
 });
 
 export const updateTaskSchema = z
@@ -93,6 +94,12 @@ export const taskListQuerySchema = z.object({
   direction: taskListDirectionSchema.default('desc'),
 });
 
+export const subtaskListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  archived: taskArchivedFilterSchema.default('ACTIVE'),
+});
+
 export type TaskParamInput = z.infer<typeof taskParamSchema>;
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
@@ -101,3 +108,4 @@ export type TaskPriorityInput = z.infer<typeof taskPrioritySchema>;
 export type TaskListQueryInput = z.infer<typeof taskListQuerySchema>;
 export type TaskListSort = z.infer<typeof taskListSortSchema>;
 export type TaskListDirection = z.infer<typeof taskListDirectionSchema>;
+export type SubtaskListQueryInput = z.infer<typeof subtaskListQuerySchema>;

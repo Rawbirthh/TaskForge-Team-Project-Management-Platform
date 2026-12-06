@@ -39,6 +39,8 @@ interface LabelDto {
 async function cleanup(): Promise<void> {
   await prisma.taskLabel.deleteMany();
   await prisma.projectLabel.deleteMany();
+  // Self-referential FK (parent_task_id) requires deleting child tasks first.
+  await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
   await prisma.task.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();
   await prisma.projectMembership.deleteMany();
@@ -419,6 +421,9 @@ describe('task metadata (Feature 15)', () => {
       workspaceRole: 'GUEST',
       projectRole: 'CONTRIBUTOR',
     });
+    const viewer = await addMember(ws.id, project.id, 'f15-t12-viewer@example.com', {
+      projectRole: 'VIEWER',
+    });
 
     for (const userId of [
       otherWsUser.user.id,
@@ -426,6 +431,7 @@ describe('task metadata (Feature 15)', () => {
       removed.user.id,
       suspended.user.id,
       guest.user.id,
+      viewer.user.id,
     ]) {
       const response = await createTaskRequest(owner.accessToken, ws.id, project.id, {
         assigneeId: userId,

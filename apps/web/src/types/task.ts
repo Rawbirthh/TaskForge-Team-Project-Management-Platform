@@ -24,6 +24,18 @@ export interface TaskAssignee {
   displayName: string;
 }
 
+export interface TaskParentSummary {
+  id: string;
+  key: string;
+  title: string;
+  archivedAt: string | null;
+}
+
+export interface SubtaskProgress {
+  total: number;
+  completed: number;
+}
+
 /** Task detail DTO. Timestamps are ISO strings; dates are `YYYY-MM-DD` or null. */
 export interface Task {
   id: string;
@@ -42,6 +54,9 @@ export interface Task {
   dueDate: string | null;
   estimate: number | null;
   labels: TaskLabel[];
+  parentTaskId: string | null;
+  parent: TaskParentSummary | null;
+  subtaskProgress: SubtaskProgress;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -59,6 +74,7 @@ export interface CreateTaskInput {
   dueDate?: string | null | undefined;
   estimate?: number | null | undefined;
   labelIds?: string[] | undefined;
+  parentTaskId?: string | undefined;
 }
 
 /** Every field is optional. `null`/`[]` clear; omission leaves the value unchanged. */
@@ -81,8 +97,8 @@ export interface MoveTaskInput {
   expectedUpdatedAt: string;
 }
 
-/** List view DTO: the detail DTO minus the heavy `description` field. */
-export type TaskListItem = Omit<Task, 'description'>;
+/** List view DTO: the detail DTO minus the heavy `description` field and detail-only relations. */
+export type TaskListItem = Omit<Task, 'description' | 'parent' | 'subtaskProgress'>;
 
 export type TaskListSort = 'createdAt' | 'updatedAt' | 'dueDate' | 'priority' | 'key';
 export type TaskListDirection = 'asc' | 'desc';
@@ -141,4 +157,13 @@ export interface TaskBoardResponse {
   limit: number;
   total: number;
   columns: TaskBoardColumn[];
+}
+
+export interface SubtaskListResponse {
+  parentTaskId: string;
+  progress: SubtaskProgress;
+  items: TaskListItem[];
+  page: number;
+  limit: number;
+  total: number;
 }

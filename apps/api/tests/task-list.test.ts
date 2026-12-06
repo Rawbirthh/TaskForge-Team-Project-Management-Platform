@@ -35,6 +35,8 @@ type TaskListResponse = {
 type StatusDto = { id: string; key: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' };
 
 async function cleanup(): Promise<void> {
+  // Self-referential FK (parent_task_id) requires deleting child tasks first.
+  await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
   await prisma.task.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();
   await prisma.projectMembership.deleteMany();
@@ -555,6 +557,7 @@ describe('task list (Feature 16)', () => {
         'dueDate',
         'estimate',
         'labels',
+        'parentTaskId',
         'archivedAt',
         'createdAt',
         'updatedAt',

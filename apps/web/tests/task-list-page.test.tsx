@@ -117,6 +117,7 @@ function taskItem(overrides: Partial<TaskListItem> = {}): TaskListItem {
     dueDate: '2026-06-10',
     estimate: 3,
     labels: [{ id: label.id, name: label.name, color: label.color }],
+    parentTaskId: null,
     archivedAt: null,
     createdAt: '2026-06-01T10:00:00.000Z',
     updatedAt: '2026-06-02T08:30:00.000Z',
