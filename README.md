@@ -172,4 +172,4 @@ Not yet verified:
 - `pnpm test:e2e` — Playwright browser binaries are not installed. Install them with `pnpm --filter @taskforge/web exec playwright install chromium` if you want the browser checks run.
 - Manual responsive/device review in a browser — not performed by the agent.
 
-The OpenCode workflow configuration (`opencode.json`, `.opencode/`, `AGENTS.md`, `project-overview.md`, `memory.md`) is unchanged. Feature work should follow `/architect` → approval → `/develop` in dependency order, starting with Feature 5 (authentication).
+The OpenCode workflow configuration (`opencode.json`, `.opencode/`, `AGENTS.md`, `project-overview.md`, `memory.md`) is present in this repo. Feature work should follow `/architect` -> approval -> `/develop` in dependency order. Utility commands include `/remember save|restore` and `/push` (runs required checks, then stage/commit/push current branch).

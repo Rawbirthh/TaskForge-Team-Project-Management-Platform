@@ -7,6 +7,7 @@
 - Independent code review: automatic in `/develop` only for critical/high-risk changes. Explicit `/review` always requests an independent read-only review.
 - Testing: the implementation/testing gate is mandatory for meaningful behavior and bug fixes. Test-specialist delegation is conditional; it does not change the gate.
 - `/remember save` and `/remember restore`: preserved as the user's session boundary and project handoff.
+- `/push`: utility command that runs the required checks (`pnpm test`, `pnpm db:status`, `pnpm db:status:test`, `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm build`), then stages intended project files, commits, and pushes the current branch to the configured remote (no force-push/history rewrite; stops on risky/ambiguous files or failed checks).
 
 ## Why this should be faster
 
