@@ -8,6 +8,7 @@ import type {
   TaskCommentListQueryInput,
   UpdateTaskCommentInput,
 } from '../schemas/task-comment.schemas.js';
+import { recordTaskActivity } from './task-activity.service.js';
 
 const REACTION_EMOJIS = ['👍', '❤️', '😄', '🎉', '😕', '👀'] as const;
 type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
@@ -316,6 +317,16 @@ export async function createTaskComment(
       },
       select: { id: true },
     });
+
+    await recordTaskActivity(tx, {
+      workspaceId,
+      projectId,
+      taskId,
+      actorUserId,
+      eventType: 'TASK_COMMENT_CREATED',
+      metadata: { commentId: comment.id },
+    });
+
     return tx.taskComment.findUniqueOrThrow({ where: { id: comment.id }, select: commentSelect });
   });
 

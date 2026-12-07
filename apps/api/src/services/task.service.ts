@@ -22,6 +22,7 @@ import type {
 } from '../schemas/task.schemas.js';
 import type { BoardQueryInput } from '../schemas/board.schemas.js';
 import { ensureWorkflowStatusDefaults } from './workflow-status.service.js';
+import { recordTaskActivities, recordTaskActivity } from './task-activity.service.js';
 
 const taskSelect = {
   id: true,
@@ -567,7 +568,26 @@ export async function createTask(
           });
         }
         // Re-read so the DTO includes the freshly inserted label links.
-        return await tx.task.findUniqueOrThrow({ where: { id: created.id }, select: taskSelect });
+        const row = await tx.task.findUniqueOrThrow({
+          where: { id: created.id },
+          select: taskSelect,
+        });
+
+        await recordTaskActivity(tx, {
+          workspaceId: row.workspaceId,
+          projectId: row.projectId,
+          taskId: row.id,
+          actorUserId,
+          eventType: 'TASK_CREATED',
+          metadata: {
+            title: row.title,
+            statusId: row.status.id,
+            statusName: row.status.name,
+            priority: row.priority,
+          },
+        });
+
+        return row;
       });
       return { task: toDto(row, { total: 0, completed: 0 }, 0) };
     } catch (error) {
@@ -597,11 +617,19 @@ export async function updateTask(
     where: { id: taskId, projectId },
     select: {
       id: true,
+      workspaceId: true,
       archivedAt: true,
+      title: true,
+      description: true,
       assigneeId: true,
+      assignee: { select: { id: true, displayName: true } },
       startDate: true,
       dueDate: true,
+      estimate: true,
+      priority: true,
       statusId: true,
+      status: { select: { id: true, name: true } },
+      labels: { select: { label: { select: { id: true, name: true } } } },
     },
   });
   if (!current) {
@@ -625,23 +653,40 @@ export async function updateTask(
     if (input.description !== undefined) {
       data.description = input.description?.trim() ? input.description : null;
     }
+
+    let nextStatusName: string | null = null;
     if (statusId !== undefined) {
       data.statusId = statusId;
       // Keep manual board order consistent when status changes through the
       // existing PATCH path (e.g. task detail status control).
       if (statusId !== current.statusId) {
+        const targetStatus = await tx.projectWorkflowStatus.findFirst({
+          where: { id: statusId, projectId },
+          select: { id: true, name: true },
+        });
+        nextStatusName = targetStatus?.name ?? null;
         await tx.$queryRaw`SELECT id FROM project_workflow_statuses WHERE id = ${statusId} AND project_id = ${projectId} FOR UPDATE`;
         data.boardPosition = await getTopBoardPosition(tx, projectId, statusId);
       }
     }
+
+    let nextAssigneeName: string | null = null;
     if (input.assigneeId !== undefined) {
       // Historical assignees are retained after access loss. Re-checking only
       // when the value actually changes avoids blocking edits of other fields.
       if (input.assigneeId !== current.assigneeId && input.assigneeId !== null) {
         await assertEligibleAssignee(tx, workspaceId, projectId, input.assigneeId);
       }
+      if (input.assigneeId !== null) {
+        const assignee = await tx.user.findUnique({
+          where: { id: input.assigneeId },
+          select: { id: true, displayName: true },
+        });
+        nextAssigneeName = assignee?.displayName ?? null;
+      }
       data.assigneeId = input.assigneeId;
     }
+
     if (input.priority !== undefined) data.priority = input.priority;
     if (input.startDate !== undefined) data.startDate = fromDateOnly(input.startDate);
     if (input.dueDate !== undefined) data.dueDate = fromDateOnly(input.dueDate);
@@ -677,6 +722,121 @@ export async function updateTask(
     if (labelIds !== undefined) {
       await replaceTaskLabels(tx, taskId, projectId, labelIds);
     }
+
+    const events: Parameters<typeof recordTaskActivities>[1] = [];
+    const base = { workspaceId: current.workspaceId, projectId, taskId, actorUserId };
+
+    if (input.title !== undefined && input.title !== current.title) {
+      events.push({
+        ...base,
+        eventType: 'TASK_TITLE_CHANGED',
+        metadata: { fromTitle: current.title, toTitle: input.title },
+      });
+    }
+
+    if (input.description !== undefined) {
+      const nextDescription = input.description?.trim() ? input.description : null;
+      const prevDescription = current.description;
+      if (nextDescription !== prevDescription) {
+        events.push({
+          ...base,
+          eventType: 'TASK_DESCRIPTION_CHANGED',
+          metadata: {
+            fromHasValue: prevDescription !== null && prevDescription.length > 0,
+            toHasValue: nextDescription !== null && nextDescription.length > 0,
+          },
+        });
+      }
+    }
+
+    if (statusId !== undefined && statusId !== current.statusId) {
+      events.push({
+        ...base,
+        eventType: 'TASK_STATUS_CHANGED',
+        metadata: {
+          fromStatusId: current.statusId,
+          fromStatusName: current.status.name,
+          toStatusId: statusId,
+          toStatusName: nextStatusName ?? '',
+        },
+      });
+    }
+
+    if (input.assigneeId !== undefined && input.assigneeId !== current.assigneeId) {
+      events.push({
+        ...base,
+        eventType: 'TASK_ASSIGNEE_CHANGED',
+        metadata: {
+          fromAssigneeId: current.assigneeId,
+          fromAssigneeName: current.assignee?.displayName ?? null,
+          toAssigneeId: input.assigneeId,
+          toAssigneeName: input.assigneeId === null ? null : nextAssigneeName,
+        },
+      });
+    }
+
+    if (input.priority !== undefined && input.priority !== current.priority) {
+      events.push({
+        ...base,
+        eventType: 'TASK_PRIORITY_CHANGED',
+        metadata: { fromPriority: current.priority, toPriority: input.priority },
+      });
+    }
+
+    const currentStart = toDateOnly(current.startDate);
+    if (input.startDate !== undefined && input.startDate !== currentStart) {
+      events.push({
+        ...base,
+        eventType: 'TASK_START_DATE_CHANGED',
+        metadata: { fromStartDate: currentStart, toStartDate: input.startDate },
+      });
+    }
+
+    const currentDue = toDateOnly(current.dueDate);
+    if (input.dueDate !== undefined && input.dueDate !== currentDue) {
+      events.push({
+        ...base,
+        eventType: 'TASK_DUE_DATE_CHANGED',
+        metadata: { fromDueDate: currentDue, toDueDate: input.dueDate },
+      });
+    }
+
+    if (input.estimate !== undefined && input.estimate !== current.estimate) {
+      events.push({
+        ...base,
+        eventType: 'TASK_ESTIMATE_CHANGED',
+        metadata: { fromEstimate: current.estimate, toEstimate: input.estimate },
+      });
+    }
+
+    if (labelIds !== undefined) {
+      const before = current.labels.map((l) => l.label);
+      const beforeIds = new Set(before.map((l) => l.id));
+      const afterIds = new Set(labelIds);
+      const changed =
+        beforeIds.size !== afterIds.size ||
+        [...beforeIds].some((id) => !afterIds.has(id)) ||
+        [...afterIds].some((id) => !beforeIds.has(id));
+      if (changed) {
+        const afterLabels = await tx.projectLabel.findMany({
+          where: { projectId, id: { in: labelIds } },
+          select: { id: true, name: true },
+        });
+        const byId = new Map(afterLabels.map((l) => [l.id, l]));
+        const added = labelIds
+          .filter((id) => !beforeIds.has(id))
+          .map((id) => byId.get(id))
+          .filter((l): l is { id: string; name: string } => !!l);
+        const removed = before.filter((l) => !afterIds.has(l.id));
+        events.push({
+          ...base,
+          eventType: 'TASK_LABELS_CHANGED',
+          metadata: { added, removed },
+        });
+      }
+    }
+
+    await recordTaskActivities(tx, events);
   });
 
   return toTaskResult(taskId, projectId);
@@ -700,6 +860,7 @@ export async function moveTask(
       statusId: true,
       archivedAt: true,
       updatedAt: true,
+      status: { select: { id: true, name: true } },
     },
   });
   if (!current) {
@@ -786,6 +947,26 @@ export async function moveTask(
         'Task could not be moved. Refresh and try again.',
       );
     }
+
+    if (targetStatusId !== current.statusId) {
+      const toStatus = await tx.projectWorkflowStatus.findFirst({
+        where: { id: targetStatusId, projectId },
+        select: { id: true, name: true },
+      });
+      await recordTaskActivity(tx, {
+        workspaceId,
+        projectId,
+        taskId,
+        actorUserId,
+        eventType: 'TASK_STATUS_CHANGED',
+        metadata: {
+          fromStatusId: current.statusId,
+          fromStatusName: current.status.name,
+          toStatusId: targetStatusId,
+          toStatusName: toStatus?.name ?? '',
+        },
+      });
+    }
   });
 
   return toTaskResult(taskId, projectId);
@@ -814,9 +995,32 @@ async function setArchived(
     return toTaskResult(taskId, projectId);
   }
 
-  await prisma.task.updateMany({
-    where: { id: taskId, projectId, archivedAt: archived ? null : { not: null } },
-    data: { archivedAt: archived ? new Date() : null },
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.task.updateMany({
+      where: { id: taskId, projectId, archivedAt: archived ? null : { not: null } },
+      data: { archivedAt: archived ? new Date() : null },
+    });
+
+    if (result.count === 0) {
+      const existing = await tx.task.findFirst({
+        where: { id: taskId, projectId },
+        select: { id: true, archivedAt: true },
+      });
+      if (!existing) {
+        throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
+      }
+      // Lost race to another lifecycle change; keep idempotent response.
+      return;
+    }
+
+    await recordTaskActivity(tx, {
+      workspaceId,
+      projectId,
+      taskId,
+      actorUserId,
+      eventType: archived ? 'TASK_ARCHIVED' : 'TASK_RESTORED',
+      metadata: {},
+    });
   });
 
   return toTaskResult(taskId, projectId);

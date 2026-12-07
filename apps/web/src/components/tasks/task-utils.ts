@@ -24,6 +24,7 @@ export async function invalidateTaskData(
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['task', workspaceId, projectId] }),
     queryClient.invalidateQueries({ queryKey: ['task-subtasks', workspaceId, projectId] }),
+    queryClient.invalidateQueries({ queryKey: ['task-activity', workspaceId, projectId] }),
     queryClient.invalidateQueries({ queryKey: ['tasks', workspaceId, projectId] }),
     queryClient.invalidateQueries({ queryKey: ['board', workspaceId, projectId] }),
     queryClient.invalidateQueries({ queryKey: ['project-overview', workspaceId, projectId] }),

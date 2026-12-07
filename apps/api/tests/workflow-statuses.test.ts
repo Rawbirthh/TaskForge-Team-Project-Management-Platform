@@ -20,8 +20,8 @@ type WorkflowStatusDto = {
 async function cleanup(): Promise<void> {
   // Self-referential FK (parent_task_id) requires deleting child tasks first.
   await prisma.taskAttachment.deleteMany();
+  await prisma.taskActivity.deleteMany();
   await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
-  await prisma.taskAttachment.deleteMany();
   await prisma.task.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();
   await prisma.project.deleteMany();
@@ -113,6 +113,7 @@ describe('workflow statuses (Feature 13)', () => {
     // remove all statuses manually to trigger backfill
     // Self-referential FK (parent_task_id) requires deleting child tasks first.
     await prisma.taskAttachment.deleteMany();
+    await prisma.taskActivity.deleteMany();
     await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
     await prisma.taskAttachment.deleteMany();
     await prisma.task.deleteMany();

@@ -41,6 +41,7 @@ async function cleanup(): Promise<void> {
   await prisma.taskLabel.deleteMany();
   await prisma.projectLabel.deleteMany();
   // Self-referential FK (parent_task_id) requires deleting child tasks first.
+  await prisma.taskActivity.deleteMany();
   await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
   await prisma.task.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();

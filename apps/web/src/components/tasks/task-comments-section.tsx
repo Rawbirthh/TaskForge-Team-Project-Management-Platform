@@ -107,6 +107,9 @@ export function TaskCommentsSection({
         queryKey: ['task-comments', workspaceId, projectId, taskId],
       }),
       queryClient.invalidateQueries({ queryKey: ['task', workspaceId, projectId, taskId] }),
+      queryClient.invalidateQueries({
+        queryKey: ['task-activity', workspaceId, projectId, taskId],
+      }),
     ]);
   }
 

@@ -10,6 +10,7 @@ import type {
   InitAttachmentUploadInput,
   TaskAttachmentListQueryInput,
 } from '../schemas/task-attachment.schemas.js';
+import { recordTaskActivity } from './task-activity.service.js';
 
 const attachmentSelect = {
   id: true,
@@ -368,11 +369,30 @@ export async function confirmTaskAttachment(
     );
   }
 
-  const updated = await prisma.taskAttachment.update({
-    where: { id: attachment.id },
-    data: { status: 'ACTIVE', confirmedAt: new Date() },
-    select: attachmentSelect,
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.taskAttachment.update({
+      where: { id: attachment.id },
+      data: { status: 'ACTIVE', confirmedAt: new Date() },
+      select: attachmentSelect,
+    });
+
+    await recordTaskActivity(tx, {
+      workspaceId,
+      projectId,
+      taskId,
+      actorUserId: userId,
+      eventType: 'TASK_ATTACHMENT_ADDED',
+      metadata: {
+        attachmentId: row.id,
+        fileName: row.fileName,
+        contentType: row.contentType,
+        sizeBytes: row.sizeBytes,
+      },
+    });
+
+    return row;
   });
+
   return { attachment: toDto(updated) };
 }
 
@@ -468,7 +488,24 @@ export async function deleteTaskAttachment(
 
   const storage = getStorageProvider();
   await storage.deleteObject(attachment.objectKey);
-  await prisma.taskAttachment.delete({ where: { id: attachment.id } });
+
+  await prisma.$transaction(async (tx) => {
+    await tx.taskAttachment.delete({ where: { id: attachment.id } });
+    await recordTaskActivity(tx, {
+      workspaceId,
+      projectId,
+      taskId,
+      actorUserId: userId,
+      eventType: 'TASK_ATTACHMENT_REMOVED',
+      metadata: {
+        attachmentId: attachment.id,
+        fileName: attachment.fileName,
+        contentType: attachment.contentType,
+        sizeBytes: attachment.sizeBytes,
+      },
+    });
+  });
+
   return { deleted: true, attachmentId: attachment.id };
 }
 

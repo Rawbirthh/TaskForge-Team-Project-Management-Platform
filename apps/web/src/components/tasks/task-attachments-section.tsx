@@ -50,9 +50,14 @@ export function TaskAttachmentsSection({
   });
 
   const invalidate = () =>
-    queryClient.invalidateQueries({
-      queryKey: ['task-attachments', workspaceId, projectId, taskId],
-    });
+    Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ['task-attachments', workspaceId, projectId, taskId],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['task-activity', workspaceId, projectId, taskId],
+      }),
+    ]);
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {

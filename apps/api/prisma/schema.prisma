@@ -48,6 +48,7 @@ model User {
   taskCommentMentions          TaskCommentMention[]
   taskCommentReactions         TaskCommentReaction[]
   uploadedTaskAttachments      TaskAttachment[]      @relation("TaskAttachmentUploader")
+  taskActivitiesActed          TaskActivity[]        @relation("TaskActivityActor")
 
   @@map("users")
 }
@@ -99,6 +100,7 @@ model Workspace {
   tasks         Task[]
   taskComments  TaskComment[]
   taskAttachments TaskAttachment[]
+  taskActivities TaskActivity[]
 
   @@map("workspaces")
 }
@@ -237,6 +239,7 @@ model Project {
   labels              ProjectLabel[]
   taskComments        TaskComment[]
   taskAttachments     TaskAttachment[]
+  taskActivities      TaskActivity[]
 
   @@unique([id, workspaceId])
   @@unique([workspaceId, key])
@@ -371,6 +374,7 @@ model Task {
   labels     TaskLabel[]
   comments   TaskComment[]
   attachments TaskAttachment[]
+  activities TaskActivity[]
 
   @@unique([projectId, key])
   @@unique([id, projectId])
@@ -439,6 +443,47 @@ model TaskCommentReaction {
   @@index([commentId])
   @@index([userId])
   @@map("task_comment_reactions")
+}
+
+enum TaskActivityEventType {
+  TASK_CREATED
+  TASK_TITLE_CHANGED
+  TASK_DESCRIPTION_CHANGED
+  TASK_STATUS_CHANGED
+  TASK_ASSIGNEE_CHANGED
+  TASK_PRIORITY_CHANGED
+  TASK_START_DATE_CHANGED
+  TASK_DUE_DATE_CHANGED
+  TASK_ESTIMATE_CHANGED
+  TASK_LABELS_CHANGED
+  TASK_ARCHIVED
+  TASK_RESTORED
+  TASK_COMMENT_CREATED
+  TASK_ATTACHMENT_ADDED
+  TASK_ATTACHMENT_REMOVED
+
+  @@map("task_activity_event_type")
+}
+
+model TaskActivity {
+  id          String                @id @default(cuid())
+  workspaceId String                @map("workspace_id")
+  projectId   String                @map("project_id")
+  taskId      String                @map("task_id")
+  actorUserId String                @map("actor_user_id")
+  eventType   TaskActivityEventType @map("event_type")
+  metadata    Json?
+  createdAt   DateTime              @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actor     User      @relation("TaskActivityActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([taskId, createdAt, id])
+  @@index([projectId, createdAt, id])
+  @@index([workspaceId, createdAt])
+  @@map("task_activities")
 }
 
 enum TaskAttachmentStatus {

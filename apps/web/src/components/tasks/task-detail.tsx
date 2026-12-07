@@ -10,6 +10,7 @@ import { TaskStatusControl } from '@/components/tasks/task-status-control';
 import { TaskSubtasksSection } from '@/components/tasks/task-subtasks-section';
 import { TaskCommentsSection } from '@/components/tasks/task-comments-section';
 import { TaskAttachmentsSection } from '@/components/tasks/task-attachments-section';
+import { TaskActivitySection } from '@/components/tasks/task-activity-section';
 import { canWriteTasks, invalidateTaskData } from '@/components/tasks/task-utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -237,21 +238,7 @@ export function TaskDetail({
         commentCount={task.commentCount}
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>More collaboration</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <h3 className="text-sm font-medium text-ink">Activity</h3>
-            <p className="mt-1 text-sm text-muted">Available in a later release.</p>
-          </div>
-          <div>
-            <h3 className="text-sm font-medium text-ink">Attachments</h3>
-            <p className="mt-1 text-sm text-muted">Available in a later release.</p>
-          </div>
-        </CardContent>
-      </Card>
+      <TaskActivitySection workspaceId={workspaceId} projectId={projectId} taskId={task.id} />
 
       <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
         <DialogContent>

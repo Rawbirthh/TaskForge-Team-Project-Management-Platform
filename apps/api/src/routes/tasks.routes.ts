@@ -5,6 +5,7 @@ import { getRequestId } from '../lib/request-id.js';
 import { taskController } from '../controllers/task.controller.js';
 import { taskCommentController } from '../controllers/task-comment.controller.js';
 import { taskAttachmentController } from '../controllers/task-attachment.controller.js';
+import { taskActivityController } from '../controllers/task-activity.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const uploadSigningRateLimiter = rateLimit({
@@ -29,6 +30,7 @@ export const tasksRouter = Router({ mergeParams: true });
 tasksRouter.get('/', requireAuth, ...taskController.list);
 tasksRouter.get('/:taskId', requireAuth, ...taskController.get);
 tasksRouter.get('/:taskId/subtasks', requireAuth, ...taskController.listSubtasks);
+tasksRouter.get('/:taskId/activity', requireAuth, ...taskActivityController.list);
 tasksRouter.get('/:taskId/comments', requireAuth, ...taskCommentController.list);
 tasksRouter.get(
   '/:taskId/mention-candidates',
