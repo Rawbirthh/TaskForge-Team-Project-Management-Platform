@@ -1,7 +1,28 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { env } from '../config/env.js';
+import { getRequestId } from '../lib/request-id.js';
 import { taskController } from '../controllers/task.controller.js';
 import { taskCommentController } from '../controllers/task-comment.controller.js';
+import { taskAttachmentController } from '../controllers/task-attachment.controller.js';
 import { requireAuth } from '../middleware/auth.js';
+
+const uploadSigningRateLimiter = rateLimit({
+  windowMs: env.UPLOAD_SIGNING_RATE_LIMIT_WINDOW_MS,
+  limit: env.UPLOAD_SIGNING_RATE_LIMIT_MAX,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: () => env.NODE_ENV === 'test',
+  handler: (req, res) => {
+    res.status(429).json({
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Too many requests. Try again later.',
+        requestId: getRequestId(req),
+      },
+    });
+  },
+});
 
 export const tasksRouter = Router({ mergeParams: true });
 
@@ -27,6 +48,37 @@ tasksRouter.delete(
   requireAuth,
   ...taskCommentController.removeReaction,
 );
+
+// Feature 21: task attachments (local-first, S3-compatible later)
+tasksRouter.get('/:taskId/attachments', requireAuth, ...taskAttachmentController.list);
+tasksRouter.post(
+  '/:taskId/attachments/init-upload',
+  uploadSigningRateLimiter,
+  requireAuth,
+  ...taskAttachmentController.initUpload,
+);
+tasksRouter.put(
+  '/:taskId/attachments/:attachmentId/upload-content',
+  requireAuth,
+  ...taskAttachmentController.uploadContent,
+);
+tasksRouter.post(
+  '/:taskId/attachments/:attachmentId/confirm',
+  requireAuth,
+  ...taskAttachmentController.confirm,
+);
+tasksRouter.get(
+  '/:taskId/attachments/:attachmentId/download',
+  requireAuth,
+  ...taskAttachmentController.download,
+);
+tasksRouter.get('/:taskId/attachments/:attachmentId/content', ...taskAttachmentController.content);
+tasksRouter.delete(
+  '/:taskId/attachments/:attachmentId',
+  requireAuth,
+  ...taskAttachmentController.remove,
+);
+
 tasksRouter.post('/', requireAuth, ...taskController.create);
 tasksRouter.patch('/:taskId', requireAuth, ...taskController.update);
 tasksRouter.post('/:taskId/move', requireAuth, ...taskController.move);

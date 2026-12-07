@@ -7,6 +7,7 @@ const app = createApp();
 const PASSWORD = 'password123456';
 
 async function cleanup(): Promise<void> {
+  await prisma.taskAttachment.deleteMany();
   await prisma.taskCommentReaction.deleteMany();
   await prisma.taskCommentMention.deleteMany();
   await prisma.taskComment.deleteMany();
@@ -113,7 +114,7 @@ describe('task comments (Feature 20)', () => {
 
     const task = await createTask(owner.accessToken, ws.id, project.id);
 
-    const xss = '<script>alert(1)</script> 🙂';
+    const xss = '<script>alert(1)</script> ðŸ™‚';
     const createRes = await request(app)
       .post(`/api/v1/workspaces/${ws.id}/projects/${project.id}/tasks/${task.id}/comments`)
       .set('Authorization', `Bearer ${owner.accessToken}`)

@@ -1,4 +1,4 @@
-import request from 'supertest';
+﻿import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/prisma.js';
@@ -14,6 +14,7 @@ interface LabelDto {
 }
 
 async function cleanup(): Promise<void> {
+  await prisma.taskAttachment.deleteMany();
   await prisma.taskLabel.deleteMany();
   await prisma.projectLabel.deleteMany();
   // Self-referential FK (parent_task_id) requires deleting child tasks first.

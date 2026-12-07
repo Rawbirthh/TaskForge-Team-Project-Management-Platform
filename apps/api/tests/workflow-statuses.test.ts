@@ -1,4 +1,4 @@
-import request from 'supertest';
+﻿import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/prisma.js';
@@ -19,7 +19,9 @@ type WorkflowStatusDto = {
 
 async function cleanup(): Promise<void> {
   // Self-referential FK (parent_task_id) requires deleting child tasks first.
+  await prisma.taskAttachment.deleteMany();
   await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
+  await prisma.taskAttachment.deleteMany();
   await prisma.task.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();
   await prisma.project.deleteMany();
@@ -110,7 +112,9 @@ describe('workflow statuses (Feature 13)', () => {
 
     // remove all statuses manually to trigger backfill
     // Self-referential FK (parent_task_id) requires deleting child tasks first.
+    await prisma.taskAttachment.deleteMany();
     await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
+    await prisma.taskAttachment.deleteMany();
     await prisma.task.deleteMany();
     await prisma.projectWorkflowStatus.deleteMany({ where: { projectId: project.id } });
 
@@ -314,7 +318,7 @@ describe('workflow statuses (Feature 13)', () => {
       .send({ key: 'TEMPNOBODY', name: 'Temp No Body', category: 'IN_PROGRESS' });
     const statusId = created.body.data.status.id as string;
 
-    // No .send({}) — supertest sends no body, so req.body is undefined.
+    // No .send({}) â€” supertest sends no body, so req.body is undefined.
     const del = await request(app)
       .delete(`/api/v1/workspaces/${ws.id}/projects/${project.id}/workflow-statuses/${statusId}`)
       .set('Authorization', `Bearer ${owner.accessToken}`);

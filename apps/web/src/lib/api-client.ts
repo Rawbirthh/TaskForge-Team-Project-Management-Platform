@@ -70,6 +70,10 @@ export function setAccessToken(token: string | null): void {
   accessToken = token;
 }
 
+export function getAccessToken(): string | null {
+  return authHooks.getAccessToken();
+}
+
 export function configureAuthHooks(hooks: Partial<AuthHooks>): void {
   authHooks = { ...authHooks, ...hooks };
 }

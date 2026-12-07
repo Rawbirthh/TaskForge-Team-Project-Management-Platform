@@ -74,6 +74,22 @@ export const envSchema = z
     SMTP_USER: z.string().min(1).optional(),
     SMTP_PASSWORD: z.string().min(1).optional(),
     SMTP_FROM: z.string().email().optional(),
+
+    // Feature 21: local-first attachments (S3-compatible later)
+    STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
+    STORAGE_LOCAL_ROOT: z.string().min(1).default('.data/attachments'),
+    ATTACHMENT_MAX_BYTES: z.coerce.number().int().min(1).max(10_485_760).default(10_485_760),
+    ATTACHMENT_MAX_PER_TASK: z.coerce.number().int().min(1).max(100).default(50),
+    ATTACHMENT_PENDING_CLEANUP_MINUTES: z.coerce.number().int().min(15).max(10_080).default(1_440),
+    ATTACHMENT_UPLOAD_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300),
+    ATTACHMENT_DOWNLOAD_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(120),
+    UPLOAD_SIGNING_RATE_LIMIT_WINDOW_MS: z.coerce
+      .number()
+      .int()
+      .min(1000)
+      .max(3_600_000)
+      .default(900_000),
+    UPLOAD_SIGNING_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(30),
   })
   .superRefine((value, ctx) => {
     if (
@@ -111,6 +127,15 @@ export const envSchema = z
           message: 'SMTP_FROM is required when MAIL_PROVIDER=smtp',
         });
       }
+    }
+
+    if (value.STORAGE_PROVIDER === 's3') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_PROVIDER'],
+        message:
+          'STORAGE_PROVIDER=s3 is not implemented yet; use local storage now and configure S3 later',
+      });
     }
   });
 

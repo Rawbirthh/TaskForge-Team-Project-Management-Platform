@@ -47,6 +47,7 @@ model User {
   taskCommentsDeleted          TaskComment[]         @relation("TaskCommentDeletedBy")
   taskCommentMentions          TaskCommentMention[]
   taskCommentReactions         TaskCommentReaction[]
+  uploadedTaskAttachments      TaskAttachment[]      @relation("TaskAttachmentUploader")
 
   @@map("users")
 }
@@ -97,6 +98,7 @@ model Workspace {
   projects      Project[]
   tasks         Task[]
   taskComments  TaskComment[]
+  taskAttachments TaskAttachment[]
 
   @@map("workspaces")
 }
@@ -234,6 +236,7 @@ model Project {
   tasks               Task[]
   labels              ProjectLabel[]
   taskComments        TaskComment[]
+  taskAttachments     TaskAttachment[]
 
   @@unique([id, workspaceId])
   @@unique([workspaceId, key])
@@ -367,6 +370,7 @@ model Task {
   subtasks   Task[]                @relation("TaskSubtasks")
   labels     TaskLabel[]
   comments   TaskComment[]
+  attachments TaskAttachment[]
 
   @@unique([projectId, key])
   @@unique([id, projectId])
@@ -435,4 +439,42 @@ model TaskCommentReaction {
   @@index([commentId])
   @@index([userId])
   @@map("task_comment_reactions")
+}
+
+enum TaskAttachmentStatus {
+  PENDING
+  ACTIVE
+
+  @@map("task_attachment_status")
+}
+
+model TaskAttachment {
+  id               String               @id @default(cuid())
+  workspaceId      String               @map("workspace_id")
+  projectId        String               @map("project_id")
+  taskId           String               @map("task_id")
+  uploadedByUserId String               @map("uploaded_by_user_id")
+  storageProvider  String               @default("local") @map("storage_provider") @db.VarChar(20)
+  objectKey        String               @unique @map("object_key") @db.VarChar(512)
+  fileName         String               @map("file_name") @db.VarChar(255)
+  contentType      String               @map("content_type") @db.VarChar(255)
+  sizeBytes        Int                  @map("size_bytes")
+  checksumSha256   String?              @map("checksum_sha256") @db.VarChar(128)
+  status           TaskAttachmentStatus @default(PENDING)
+  uploadedAt       DateTime             @default(now()) @map("uploaded_at")
+  confirmedAt      DateTime?            @map("confirmed_at")
+  deletedAt        DateTime?            @map("deleted_at")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task       Task      @relation(fields: [taskId, projectId], references: [id, projectId], onDelete: Cascade)
+  uploadedBy User      @relation("TaskAttachmentUploader", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([taskId, status, createdAt, id])
+  @@index([projectId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([uploadedByUserId])
+  @@map("task_attachments")
 }

@@ -32,6 +32,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
+# Local storage (attachments, dev)
+apps/api/.data/
+
 # Local databases
 *.sqlite
 *.sqlite3

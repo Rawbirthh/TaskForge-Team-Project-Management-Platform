@@ -9,6 +9,7 @@ import { TaskMetaSummary } from '@/components/tasks/task-meta-summary';
 import { TaskStatusControl } from '@/components/tasks/task-status-control';
 import { TaskSubtasksSection } from '@/components/tasks/task-subtasks-section';
 import { TaskCommentsSection } from '@/components/tasks/task-comments-section';
+import { TaskAttachmentsSection } from '@/components/tasks/task-attachments-section';
 import { canWriteTasks, invalidateTaskData } from '@/components/tasks/task-utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -217,6 +218,15 @@ export function TaskDetail({
         parentTaskId={task.id}
         canCreate={projectEditable && task.parentTaskId === null}
         isArchivedParent={task.archivedAt !== null}
+      />
+
+      <TaskAttachmentsSection
+        workspaceId={workspaceId}
+        projectId={projectId}
+        taskId={task.id}
+        canWrite={projectEditable}
+        taskArchived={task.archivedAt !== null}
+        projectArchived={isProjectArchived}
       />
 
       <TaskCommentsSection

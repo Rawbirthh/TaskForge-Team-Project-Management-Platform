@@ -1,4 +1,4 @@
-import request from 'supertest';
+﻿import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/prisma.js';
@@ -31,7 +31,9 @@ type StatusDto = { id: string; key: string; category: 'TODO' | 'IN_PROGRESS' | '
 
 async function cleanup(): Promise<void> {
   // Self-referential FK (parent_task_id) requires deleting child tasks first.
+  await prisma.taskAttachment.deleteMany();
   await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
+  await prisma.taskAttachment.deleteMany();
   await prisma.task.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();
   await prisma.projectMembership.deleteMany();
