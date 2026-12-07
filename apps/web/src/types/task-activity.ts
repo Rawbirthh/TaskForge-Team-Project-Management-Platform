@@ -13,7 +13,10 @@ export type TaskActivityEventType =
   | 'TASK_RESTORED'
   | 'TASK_COMMENT_CREATED'
   | 'TASK_ATTACHMENT_ADDED'
-  | 'TASK_ATTACHMENT_REMOVED';
+  | 'TASK_ATTACHMENT_REMOVED'
+  | 'PROJECT_MEMBER_ADDED'
+  | 'PROJECT_MEMBER_ROLE_CHANGED'
+  | 'PROJECT_MEMBER_REMOVED';
 
 export interface TaskActivityActor {
   id: string;
@@ -22,7 +25,7 @@ export interface TaskActivityActor {
 
 export interface TaskActivityItem {
   id: string;
-  taskId: string;
+  taskId: string | null;
   eventType: TaskActivityEventType;
   actor: TaskActivityActor;
   metadata: Record<string, unknown> | null;

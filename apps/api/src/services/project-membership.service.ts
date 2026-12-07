@@ -11,6 +11,7 @@ import type {
   AddProjectMemberInput,
   ProjectMembersListQueryInput,
 } from '../schemas/project-membership.schemas.js';
+import { recordTaskActivity } from './task-activity.service.js';
 
 export interface ProjectMemberDto {
   id: string;
@@ -270,6 +271,18 @@ export async function addProjectMember(
       }
     }
 
+    await recordTaskActivity(tx, {
+      workspaceId,
+      projectId,
+      actorUserId,
+      eventType: 'PROJECT_MEMBER_ADDED',
+      metadata: {
+        targetUserId: row.userId,
+        targetDisplayName: row.user.displayName,
+        role: row.role,
+      },
+    });
+
     return toMemberDto({
       id: row.id,
       projectId: row.projectId,
@@ -349,6 +362,21 @@ export async function updateProjectMember(
       include: { user: { select: { id: true, displayName: true, email: true } } },
     });
 
+    if (row.role !== updated.role) {
+      await recordTaskActivity(tx, {
+        workspaceId,
+        projectId,
+        actorUserId,
+        eventType: 'PROJECT_MEMBER_ROLE_CHANGED',
+        metadata: {
+          targetUserId: updated.userId,
+          targetDisplayName: updated.user.displayName,
+          fromRole: row.role,
+          toRole: updated.role,
+        },
+      });
+    }
+
     return toMemberDto({
       id: updated.id,
       projectId: updated.projectId,
@@ -397,9 +425,22 @@ export async function removeProjectMember(
       return;
     }
 
-    await tx.projectMembership.update({
+    const removed = await tx.projectMembership.update({
       where: { id: membershipId },
       data: { status: 'REMOVED' },
+      include: { user: { select: { id: true, displayName: true } } },
+    });
+
+    await recordTaskActivity(tx, {
+      workspaceId,
+      projectId,
+      actorUserId,
+      eventType: 'PROJECT_MEMBER_REMOVED',
+      metadata: {
+        targetUserId: removed.userId,
+        targetDisplayName: removed.user.displayName,
+        role: removed.role,
+      },
     });
   });
 }

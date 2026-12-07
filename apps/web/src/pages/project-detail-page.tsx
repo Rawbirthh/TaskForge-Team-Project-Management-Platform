@@ -11,6 +11,7 @@ import {
 } from '@/features/projects/project-api';
 import { ProjectAccessBadge } from '@/components/projects/project-access-badge';
 import { ProjectForm } from '@/components/projects/project-form';
+import { ProjectActivityFeed } from '@/components/projects/project-activity-feed';
 import { ProjectLabelsPanel } from '@/components/projects/project-labels-panel';
 import { ProjectMembersPanel } from '@/components/projects/project-members-panel';
 import { TaskForm } from '@/components/tasks/task-form';
@@ -324,9 +325,12 @@ export function ProjectDetailPage() {
           >
             Task list
           </Link>
-          <Button variant="secondary" size="sm" disabled aria-disabled="true">
-            Activity (coming soon)
-          </Button>
+          <a
+            href="#project-activity"
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            Activity
+          </a>
           <Button variant="secondary" size="sm" disabled aria-disabled="true">
             Settings (coming soon)
           </Button>
@@ -342,10 +346,14 @@ export function ProjectDetailPage() {
             {canManageMembers ? <li>Add project members using the panel below.</li> : null}
             {canManage ? <li>Refine project details, lifecycle, and dates.</li> : null}
             <li>Search, filter, and sort tasks from the task list.</li>
-            <li>Task board and activity feed will be available in later updates.</li>
+            <li>Review recent project and task changes in the activity feed below.</li>
           </ul>
         </CardContent>
       </Card>
+
+      <section id="project-activity" aria-label="Project activity feed">
+        <ProjectActivityFeed workspaceId={workspaceId} projectId={projectId} />
+      </section>
 
       <WorkflowStatusesPanel
         workspaceId={workspaceId}

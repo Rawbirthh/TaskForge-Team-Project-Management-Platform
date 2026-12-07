@@ -11,6 +11,7 @@ import {
   updateProject,
 } from '@/features/projects/project-api';
 import { listProjectLabels } from '@/features/projects/project-label-api';
+import { listProjectActivity } from '@/features/projects/project-activity-api';
 import { getWorkspace } from '@/features/workspaces/workspace-api';
 import { ApiError } from '@/lib/api-client';
 import type { ProjectSummary } from '@/types/project';
@@ -33,6 +34,10 @@ vi.mock('@/features/projects/project-label-api', () => ({
   deleteProjectLabel: vi.fn(),
 }));
 
+vi.mock('@/features/projects/project-activity-api', () => ({
+  listProjectActivity: vi.fn(),
+}));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -43,6 +48,7 @@ const archiveProjectMock = vi.mocked(archiveProject);
 const restoreProjectMock = vi.mocked(restoreProject);
 const getWorkspaceMock = vi.mocked(getWorkspace);
 const listProjectLabelsMock = vi.mocked(listProjectLabels);
+const listProjectActivityMock = vi.mocked(listProjectActivity);
 
 function project(overrides: Partial<ProjectSummary> = {}): ProjectSummary {
   const base: ProjectSummary = {
@@ -83,6 +89,13 @@ function renderPage() {
 beforeEach(() => {
   window.localStorage.setItem('taskforge:selectedWorkspaceId', 'ws_1');
   listProjectLabelsMock.mockResolvedValue({ items: [], page: 1, limit: 20, total: 0 });
+  listProjectActivityMock.mockResolvedValue({
+    items: [],
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 1,
+  });
   getWorkspaceMock.mockResolvedValue({
     workspace: {
       id: 'ws_1',

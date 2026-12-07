@@ -461,6 +461,9 @@ enum TaskActivityEventType {
   TASK_COMMENT_CREATED
   TASK_ATTACHMENT_ADDED
   TASK_ATTACHMENT_REMOVED
+  PROJECT_MEMBER_ADDED
+  PROJECT_MEMBER_ROLE_CHANGED
+  PROJECT_MEMBER_REMOVED
 
   @@map("task_activity_event_type")
 }
@@ -469,7 +472,7 @@ model TaskActivity {
   id          String                @id @default(cuid())
   workspaceId String                @map("workspace_id")
   projectId   String                @map("project_id")
-  taskId      String                @map("task_id")
+  taskId      String?               @map("task_id")
   actorUserId String                @map("actor_user_id")
   eventType   TaskActivityEventType @map("event_type")
   metadata    Json?
@@ -477,7 +480,7 @@ model TaskActivity {
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  task      Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   actor     User      @relation("TaskActivityActor", fields: [actorUserId], references: [id], onDelete: Restrict)
 
   @@index([taskId, createdAt, id])

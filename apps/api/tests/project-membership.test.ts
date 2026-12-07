@@ -7,6 +7,16 @@ const app = createApp();
 const PASSWORD = 'password123456';
 
 async function cleanup(): Promise<void> {
+  await prisma.taskActivity.deleteMany();
+  await prisma.taskCommentMention.deleteMany();
+  await prisma.taskCommentReaction.deleteMany();
+  await prisma.taskComment.deleteMany();
+  await prisma.taskAttachment.deleteMany();
+  await prisma.taskLabel.deleteMany();
+  await prisma.task.deleteMany();
+  await prisma.projectLabel.deleteMany();
+  await prisma.projectWorkflowStatus.deleteMany();
+  await prisma.projectMembership.deleteMany();
   await prisma.project.deleteMany();
   await prisma.workspaceInvitation.deleteMany();
   await prisma.workspaceMembership.deleteMany();
