@@ -4,12 +4,11 @@ import { AppError } from '../errors/app-error.js';
 import { env } from '../config/env.js';
 import { generateOpaqueToken, hashOpaqueToken } from '../lib/tokens.js';
 import { mailer } from '../lib/mailer.js';
-import { logger } from '../lib/logger.js';
 import type { WorkspaceSummary } from './workspace.service.js';
 import { getActiveMembership, assertWorkspaceExists } from './membership.service.js';
 import { canManageMembers, canInviteRole } from '../policies/workspace.policy.js';
 import { createNotificationsForRecipients } from './notification.service.js';
-import { publishNotificationsCreated } from '../realtime/notification-realtime.publisher.js';
+import { createOutboxEvent } from './outbox.service.js';
 import type {
   CreateInvitationInput,
   InvitationListQueryInput,
@@ -144,22 +143,33 @@ export async function createInvitation(
         createdAt: true,
       },
     });
+
+    // Durable email dispatch (no raw token persisted). Worker regenerates token on send.
+    await createOutboxEvent(
+      {
+        type: 'INVITATION_EMAIL_SEND',
+        dedupeKey: `invitation-email:${created.id}:created`,
+        payload: {
+          v: 1,
+          invitationId: created.id,
+          workspaceId,
+          email: created.email,
+          workspaceName: workspace.name,
+          inviterDisplayName: inviter.displayName,
+        },
+      },
+      tx,
+    );
+
     return created;
   });
-
-  // Send email after commit.
-  void mailer
-    .sendWorkspaceInvitationEmail(email, token.raw, workspace.name, inviter.displayName)
-    .catch((error) => {
-      logger.error({ err: error }, 'Failed to send workspace invitation email');
-    });
 
   const invitedUser = await prisma.user.findFirst({
     where: { email: invitation.email },
     select: { id: true },
   });
   if (invitedUser) {
-    const notifications = await createNotificationsForRecipients([
+    await createNotificationsForRecipients([
       {
         recipientUserId: invitedUser.id,
         actorUserId,
@@ -170,7 +180,6 @@ export async function createInvitation(
         payload: { workspaceName: workspace.name },
       },
     ]);
-    await publishNotificationsCreated(notifications);
   }
 
   return toSummary(invitation);
@@ -261,51 +270,58 @@ export async function resendInvitation(
     throw new AppError(403, 'FORBIDDEN', 'You cannot manage this invitation');
   }
 
-  const token = generateOpaqueToken();
-
   const [workspace, inviter] = await Promise.all([
     prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } }),
     prisma.user.findUnique({ where: { id: actorUserId }, select: { displayName: true } }),
   ]);
-
-  const updated = await prisma.workspaceInvitation.update({
-    where: { id: invitationId },
-    data: {
-      tokenHash: token.hash,
-      expiresAt: invitationExpiry(),
-      revokedAt: null,
-    },
-    select: {
-      id: true,
-      workspaceId: true,
-      email: true,
-      role: true,
-      acceptedAt: true,
-      revokedAt: true,
-      expiresAt: true,
-      createdAt: true,
-    },
-  });
-
-  if (workspace && inviter) {
-    void mailer
-      .sendWorkspaceInvitationEmail(
-        invitation.email,
-        token.raw,
-        workspace.name,
-        inviter.displayName,
-      )
-      .catch((error) => {
-        logger.error({ err: error }, 'Failed to send workspace invitation email');
-      });
+  if (!workspace || !inviter) {
+    throw new AppError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found');
   }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.workspaceInvitation.update({
+      where: { id: invitationId },
+      data: {
+        expiresAt: invitationExpiry(),
+        revokedAt: null,
+      },
+      select: {
+        id: true,
+        workspaceId: true,
+        email: true,
+        role: true,
+        acceptedAt: true,
+        revokedAt: true,
+        expiresAt: true,
+        createdAt: true,
+      },
+    });
+
+    await createOutboxEvent(
+      {
+        type: 'INVITATION_EMAIL_SEND',
+        dedupeKey: `invitation-email:${row.id}:resend:${Date.now()}`,
+        payload: {
+          v: 1,
+          invitationId: row.id,
+          workspaceId,
+          email: row.email,
+          workspaceName: workspace.name,
+          inviterDisplayName: inviter.displayName,
+        },
+      },
+      tx,
+    );
+
+    return row;
+  });
 
   const invitedUser = await prisma.user.findFirst({
     where: { email: updated.email },
     select: { id: true },
   });
-  if (invitedUser && workspace) {
-    const notifications = await createNotificationsForRecipients([
+  if (invitedUser) {
+    await createNotificationsForRecipients([
       {
         recipientUserId: invitedUser.id,
         actorUserId,
@@ -316,7 +332,6 @@ export async function resendInvitation(
         payload: { workspaceName: workspace.name },
       },
     ]);
-    await publishNotificationsCreated(notifications);
   }
 
   return toSummary(updated);
@@ -606,4 +621,46 @@ export async function declineInvitation(userEmail: string, tokenRaw: string): Pr
   if (updated.count === 0) {
     throw new AppError(400, 'INVALID_INVITATION_TOKEN', 'Invalid or expired invitation token');
   }
+}
+
+export async function sendInvitationEmailForOutbox(payload: {
+  invitationId: string;
+  workspaceId: string;
+  workspaceName: string;
+  inviterDisplayName: string;
+}): Promise<'SENT' | 'SKIPPED'> {
+  const invitation = await prisma.workspaceInvitation.findFirst({
+    where: { id: payload.invitationId, workspaceId: payload.workspaceId },
+    select: {
+      id: true,
+      email: true,
+      role: true,
+      acceptedAt: true,
+      revokedAt: true,
+      expiresAt: true,
+    },
+  });
+
+  if (!invitation) return 'SKIPPED';
+  const status = computeStatus(invitation);
+  if (status !== 'PENDING') return 'SKIPPED';
+
+  const token = generateOpaqueToken();
+  await prisma.workspaceInvitation.update({
+    where: { id: invitation.id },
+    data: {
+      tokenHash: token.hash,
+      expiresAt: invitationExpiry(),
+      revokedAt: null,
+    },
+  });
+
+  await mailer.sendWorkspaceInvitationEmail(
+    invitation.email,
+    token.raw,
+    payload.workspaceName,
+    payload.inviterDisplayName,
+  );
+
+  return 'SENT';
 }

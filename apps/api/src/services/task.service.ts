@@ -1,4 +1,4 @@
-import { prisma } from '../lib/prisma.js';
+﻿import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import {
   Prisma,
@@ -29,7 +29,6 @@ import {
 } from './task-watcher.service.js';
 import { publishTaskChanged } from '../realtime/task-realtime.publisher.js';
 import { createNotificationsForRecipients } from './notification.service.js';
-import { publishNotificationsCreated } from '../realtime/notification-realtime.publisher.js';
 import type {
   TaskChangedField,
   TaskChangedKind,
@@ -577,8 +576,7 @@ async function notifyTaskMutation(params: {
     });
   }
 
-  const notifications = await createNotificationsForRecipients(inputs);
-  await publishNotificationsCreated(notifications);
+  await createNotificationsForRecipients(inputs);
 }
 
 async function publishCommittedTaskChange(params: {
@@ -738,7 +736,7 @@ export async function createTask(
       });
 
       if (row.assigneeId && row.assigneeId !== actorUserId) {
-        const notifications = await createNotificationsForRecipients([
+        await createNotificationsForRecipients([
           {
             recipientUserId: row.assigneeId,
             actorUserId,
@@ -752,7 +750,6 @@ export async function createTask(
             },
           },
         ]);
-        await publishNotificationsCreated(notifications);
       }
 
       return {

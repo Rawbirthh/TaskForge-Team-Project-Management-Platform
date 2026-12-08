@@ -6,10 +6,11 @@ import { prisma } from '../src/lib/prisma.js';
 const app = createApp();
 
 async function cleanup(): Promise<void> {
+  await prisma.outboxEvent.deleteMany();
+  await prisma.notification.deleteMany();
   await prisma.workspaceInvitation.deleteMany();
   await prisma.workspaceMembership.deleteMany();
   await prisma.workspace.deleteMany();
-  await prisma.notification.deleteMany();
   await prisma.session.deleteMany();
   await prisma.passwordResetToken.deleteMany();
   await prisma.emailVerificationToken.deleteMany();
@@ -316,7 +317,7 @@ describe('invitation accept with known token', () => {
     expect(updated?.revokedAt).not.toBeNull();
   });
 
-  it('resend regenerates token', async () => {
+  it('resend creates durable email outbox event (token rotated by worker send handler)', async () => {
     const owner = await register('resowner@example.com');
     const ws = await createWorkspace(owner.accessToken, 'WS');
     const create = await request(app)
@@ -324,15 +325,20 @@ describe('invitation accept with known token', () => {
       .set('Authorization', `Bearer ${owner.accessToken}`)
       .send({ email: 'resendee@example.com', role: 'MEMBER' });
     expect(create.status).toBe(201);
-    const invId = create.body.data.invitation.id;
-    const before = await prisma.workspaceInvitation.findUnique({ where: { id: invId } });
+    const invId = create.body.data.invitation.id as string;
 
     const resend = await request(app)
       .post(`/api/v1/workspaces/${ws.id}/invitations/${invId}/resend`)
       .set('Authorization', `Bearer ${owner.accessToken}`);
     expect(resend.status).toBe(200);
-    const after = await prisma.workspaceInvitation.findUnique({ where: { id: invId } });
-    expect(after?.tokenHash).not.toBe(before?.tokenHash);
+
+    const outbox = await prisma.outboxEvent.findMany({ where: { type: 'INVITATION_EMAIL_SEND' } });
+    const forInvitation = outbox.filter((row) => {
+      const payload = row.payload as { invitationId?: string };
+      return payload.invitationId === invId;
+    });
+    // One from create + one from resend
+    expect(forInvitation.length).toBeGreaterThanOrEqual(2);
   });
 
   it('revoke then accept fails', async () => {

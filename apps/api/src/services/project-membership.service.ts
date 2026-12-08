@@ -1,4 +1,4 @@
-import { prisma } from '../lib/prisma.js';
+﻿import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import { Prisma } from '../generated/prisma/client.js';
 import {
@@ -14,7 +14,6 @@ import type {
 import { recordTaskActivity } from './task-activity.service.js';
 import { evictRealtimeUserFromProject } from '../realtime/realtime-eviction.js';
 import { createNotificationsForRecipients } from './notification.service.js';
-import { publishNotificationsCreated } from '../realtime/notification-realtime.publisher.js';
 
 export interface ProjectMemberDto {
   id: string;
@@ -308,7 +307,7 @@ export async function addProjectMember(
       where: { id: projectId, workspaceId },
       select: { name: true },
     });
-    const notifications = await createNotificationsForRecipients([
+    await createNotificationsForRecipients([
       {
         recipientUserId: result.targetUserId,
         actorUserId,
@@ -324,7 +323,6 @@ export async function addProjectMember(
         },
       },
     ]);
-    await publishNotificationsCreated(notifications);
   }
 
   return result.dto;
@@ -436,7 +434,7 @@ export async function updateProjectMember(
       where: { id: projectId, workspaceId },
       select: { name: true },
     });
-    const notifications = await createNotificationsForRecipients([
+    await createNotificationsForRecipients([
       {
         recipientUserId: result.targetUserId,
         actorUserId,
@@ -453,7 +451,6 @@ export async function updateProjectMember(
         },
       },
     ]);
-    await publishNotificationsCreated(notifications);
   }
 
   return result.dto;
@@ -522,7 +519,7 @@ export async function removeProjectMember(
         where: { id: projectId, workspaceId },
         select: { name: true },
       });
-      const notifications = await createNotificationsForRecipients([
+      await createNotificationsForRecipients([
         {
           recipientUserId: removedUserId,
           actorUserId,
@@ -537,7 +534,6 @@ export async function removeProjectMember(
           },
         },
       ]);
-      await publishNotificationsCreated(notifications);
     }
   }
 }

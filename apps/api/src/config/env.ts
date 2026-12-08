@@ -98,6 +98,31 @@ export const envSchema = z
       .transform((value) => value === 'true'),
     REALTIME_MAX_CONNECTIONS_PER_USER: z.coerce.number().int().min(1).max(100).default(10),
     REALTIME_HANDSHAKE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(10_000),
+
+    // Feature 29: background jobs / durable outbox (Redis required only for worker)
+    REDIS_URL: z
+      .string()
+      .url('REDIS_URL must be a valid redis:// or rediss:// URL')
+      .refine((value) => {
+        try {
+          const protocol = new URL(value).protocol;
+          return protocol === 'redis:' || protocol === 'rediss:';
+        } catch {
+          return false;
+        }
+      }, 'REDIS_URL must use redis:// or rediss://')
+      .optional(),
+    WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
+    OUTBOX_POLL_MS: z.coerce.number().int().min(500).max(60_000).default(2000),
+    OUTBOX_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(20),
+    OUTBOX_LOCK_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(300_000).default(60_000),
+    JOB_DEFAULT_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
+    JOB_DEFAULT_BACKOFF_MS: z.coerce.number().int().min(1000).max(300_000).default(5000),
+    ATTACHMENT_CLEANUP_CRON: z.string().min(1).max(100).default('*/30 * * * *'),
+    ATTACHMENT_CLEANUP_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
   })
   .superRefine((value, ctx) => {
     if (

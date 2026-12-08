@@ -10,9 +10,11 @@
     "pnpm": ">=12.0.0"
   },
   "scripts": {
-    "dev": "pnpm -r --parallel dev",
+    "dev": "node scripts/dev-all.mjs",
+    "dev:apps": "pnpm -r --parallel dev",
     "dev:api": "pnpm --filter @taskforge/api dev",
     "dev:web": "pnpm --filter @taskforge/web dev",
+    "dev:worker": "pnpm --filter @taskforge/api worker:dev",
     "build": "pnpm --filter @taskforge/api build && pnpm --filter @taskforge/web build",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",

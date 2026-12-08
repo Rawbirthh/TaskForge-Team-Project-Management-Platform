@@ -1,4 +1,4 @@
-import { prisma } from '../lib/prisma.js';
+﻿import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import { canManageProjectAccess, canWriteTaskAccess } from '../policies/workspace.policy.js';
 import { assertProjectNotArchived, resolveProjectAccess } from './project-access.js';
@@ -11,7 +11,6 @@ import type {
 import { recordTaskActivity } from './task-activity.service.js';
 import { publishCommentChanged } from '../realtime/comment-realtime.publisher.js';
 import { createNotificationsForRecipients } from './notification.service.js';
-import { publishNotificationsCreated } from '../realtime/notification-realtime.publisher.js';
 
 const REACTION_EMOJIS = ['👍', '❤️', '😄', '🎉', '😕', '👀'] as const;
 type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
@@ -346,7 +345,7 @@ export async function createTaskComment(
   });
 
   if (mentionUserIds.length > 0) {
-    const notifications = await createNotificationsForRecipients(
+    await createNotificationsForRecipients(
       mentionUserIds.map((recipientUserId) => ({
         recipientUserId,
         actorUserId,
@@ -359,7 +358,6 @@ export async function createTaskComment(
         payload: { commentId: created.id },
       })),
     );
-    await publishNotificationsCreated(notifications);
   }
 
   return result;
@@ -423,7 +421,7 @@ export async function updateTaskComment(
   });
 
   if (mentionUserIds && mentionUserIds.length > 0) {
-    const notifications = await createNotificationsForRecipients(
+    await createNotificationsForRecipients(
       mentionUserIds.map((recipientUserId) => ({
         recipientUserId,
         actorUserId,
@@ -436,7 +434,6 @@ export async function updateTaskComment(
         payload: { commentId: updated.id },
       })),
     );
-    await publishNotificationsCreated(notifications);
   }
 
   return result;

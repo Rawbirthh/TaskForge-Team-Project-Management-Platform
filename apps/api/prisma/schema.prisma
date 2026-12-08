@@ -599,3 +599,46 @@ model Notification {
   @@index([taskId])
   @@map("notifications")
 }
+
+enum OutboxEventStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  DEAD
+
+  @@map("outbox_event_status")
+}
+
+enum OutboxEventType {
+  NOTIFICATION_REALTIME_FANOUT
+  INVITATION_EMAIL_SEND
+  ATTACHMENT_PENDING_CLEANUP
+
+  @@map("outbox_event_type")
+}
+
+model OutboxEvent {
+  id            String            @id @default(cuid())
+  type          OutboxEventType
+  status        OutboxEventStatus @default(PENDING)
+  dedupeKey     String?           @map("dedupe_key") @db.VarChar(255)
+  payload       Json
+  attempts      Int               @default(0)
+  maxAttempts   Int               @default(5) @map("max_attempts")
+  availableAt   DateTime          @default(now()) @map("available_at")
+  lockedAt      DateTime?         @map("locked_at")
+  lockedBy      String?           @map("locked_by") @db.VarChar(100)
+  processedAt   DateTime?         @map("processed_at")
+  failedAt      DateTime?         @map("failed_at")
+  lastErrorCode String?           @map("last_error_code") @db.VarChar(100)
+  lastErrorSafe String?           @map("last_error_safe") @db.VarChar(500)
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  @@unique([type, dedupeKey])
+  @@index([status, availableAt, createdAt])
+  @@index([status, lockedAt])
+  @@index([type, createdAt])
+  @@map("outbox_events")
+}

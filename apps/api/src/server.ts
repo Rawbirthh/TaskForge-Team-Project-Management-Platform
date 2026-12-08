@@ -4,10 +4,15 @@ import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
 import { prisma } from './lib/prisma.js';
 import { closeRealtimeServer, createRealtimeServer } from './realtime/index.js';
+import {
+  startNotificationOutboxDispatcher,
+  stopNotificationOutboxDispatcher,
+} from './outbox/notification-outbox-dispatcher.js';
 
 const app = createApp();
 const server = createServer(app);
 createRealtimeServer(server);
+startNotificationOutboxDispatcher();
 
 let isShuttingDown = false;
 
@@ -30,6 +35,8 @@ function shutdown(signal: string): void {
     if (error) {
       logger.error({ err: error }, 'HTTP server failed to close cleanly');
     }
+
+    stopNotificationOutboxDispatcher();
 
     void closeRealtimeServer()
       .catch((realtimeError: unknown) => {

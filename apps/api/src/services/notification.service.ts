@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import type { Prisma } from '../generated/prisma/client.js';
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import type { NotificationListQueryInput } from '../schemas/notification.schemas.js';
+import { createOutboxEvent } from './outbox.service.js';
 
 export type NotificationTypeValue =
   | 'TASK_ASSIGNED'
@@ -216,6 +218,11 @@ function normalizeInputs(inputs: CreateNotificationInput[]): CreateNotificationI
   return [...deduped.values()];
 }
 
+function fanoutDedupeKey(notificationIds: string[]): string {
+  const hash = createHash('sha256').update(notificationIds.slice().sort().join(',')).digest('hex');
+  return `notification-fanout:${hash}`;
+}
+
 export async function createNotificationsForRecipients(
   inputs: CreateNotificationInput[],
   db: Prisma.TransactionClient | typeof prisma = prisma,
@@ -256,10 +263,26 @@ export async function createNotificationsForRecipients(
   const allowed = new Set(
     normalized.map((input) => `${input.recipientUserId}::${input.dedupeKey}`),
   );
-  return rows
+  const dtos = rows
     .filter((row) => {
       const dedupeKey = row.dedupeKey;
       return typeof dedupeKey === 'string' && allowed.has(`${row.recipientUserId}::${dedupeKey}`);
     })
     .map((row) => toDto(row));
+
+  // Durable fan-out: outbox row is committed with the same transaction as the
+  // notification rows (or immediately when using prisma client). The API
+  // outbox dispatcher publishes realtime events after commit.
+  if (dtos.length > 0) {
+    await createOutboxEvent(
+      {
+        type: 'NOTIFICATION_REALTIME_FANOUT',
+        dedupeKey: fanoutDedupeKey(dtos.map((d) => d.id)),
+        payload: { v: 1, notificationIds: dtos.map((d) => d.id) },
+      },
+      db,
+    );
+  }
+
+  return dtos;
 }

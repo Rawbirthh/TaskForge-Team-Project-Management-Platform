@@ -1,4 +1,4 @@
-import { prisma } from '../lib/prisma.js';
+﻿import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import type { UpdateMemberInput, MemberListQueryInput } from '../schemas/membership.schemas.js';
 import {
@@ -10,7 +10,6 @@ import {
 } from '../policies/workspace.policy.js';
 import { evictRealtimeUserFromWorkspace } from '../realtime/realtime-eviction.js';
 import { createNotificationsForRecipients } from './notification.service.js';
-import { publishNotificationsCreated } from '../realtime/notification-realtime.publisher.js';
 
 export interface MembershipSummary {
   id: string;
@@ -233,7 +232,7 @@ export async function updateMember(
     });
     const changeKind = input.status === 'SUSPENDED' ? 'SUSPENDED' : 'ROLE_CHANGED';
     const dedupeKey = `access-changed:workspace:${workspaceId}:${updated.userId}:${changeKind}:${updated.updatedAt.toISOString()}`;
-    const notifications = await createNotificationsForRecipients([
+    await createNotificationsForRecipients([
       {
         recipientUserId: updated.userId,
         actorUserId,
@@ -249,7 +248,6 @@ export async function updateMember(
         },
       },
     ]);
-    await publishNotificationsCreated(notifications);
   }
 
   return updated;
@@ -308,7 +306,7 @@ export async function removeMember(
         where: { id: workspaceId },
         select: { name: true },
       });
-      const notifications = await createNotificationsForRecipients([
+      await createNotificationsForRecipients([
         {
           recipientUserId: removedUserId,
           actorUserId,
@@ -322,7 +320,6 @@ export async function removeMember(
           },
         },
       ]);
-      await publishNotificationsCreated(notifications);
     }
   }
 }
