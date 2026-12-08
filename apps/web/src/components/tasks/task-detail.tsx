@@ -11,6 +11,7 @@ import { TaskSubtasksSection } from '@/components/tasks/task-subtasks-section';
 import { TaskCommentsSection } from '@/components/tasks/task-comments-section';
 import { TaskAttachmentsSection } from '@/components/tasks/task-attachments-section';
 import { TaskActivitySection } from '@/components/tasks/task-activity-section';
+import { TaskWatchersSection } from '@/components/tasks/task-watchers-section';
 import { canWriteTasks, invalidateTaskData } from '@/components/tasks/task-utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -212,6 +213,14 @@ export function TaskDetail({
           </dl>
         </CardContent>
       </Card>
+
+      <TaskWatchersSection
+        workspaceId={workspaceId}
+        projectId={projectId}
+        taskId={task.id}
+        isWatching={task.isWatching}
+        watcherCount={task.watcherCount}
+      />
 
       <TaskSubtasksSection
         workspaceId={workspaceId}

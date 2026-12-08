@@ -49,6 +49,7 @@ model User {
   taskCommentReactions         TaskCommentReaction[]
   uploadedTaskAttachments      TaskAttachment[]      @relation("TaskAttachmentUploader")
   taskActivitiesActed          TaskActivity[]        @relation("TaskActivityActor")
+  taskWatchers                 TaskWatcher[]
 
   @@map("users")
 }
@@ -101,6 +102,7 @@ model Workspace {
   taskComments  TaskComment[]
   taskAttachments TaskAttachment[]
   taskActivities TaskActivity[]
+  taskWatchers   TaskWatcher[]
 
   @@map("workspaces")
 }
@@ -240,6 +242,7 @@ model Project {
   taskComments        TaskComment[]
   taskAttachments     TaskAttachment[]
   taskActivities      TaskActivity[]
+  taskWatchers        TaskWatcher[]
 
   @@unique([id, workspaceId])
   @@unique([workspaceId, key])
@@ -375,6 +378,7 @@ model Task {
   comments   TaskComment[]
   attachments TaskAttachment[]
   activities TaskActivity[]
+  watchers   TaskWatcher[]
 
   @@unique([projectId, key])
   @@unique([id, projectId])
@@ -466,6 +470,26 @@ enum TaskActivityEventType {
   PROJECT_MEMBER_REMOVED
 
   @@map("task_activity_event_type")
+}
+
+model TaskWatcher {
+  id          String   @id @default(cuid())
+  workspaceId String   @map("workspace_id")
+  projectId   String   @map("project_id")
+  taskId      String   @map("task_id")
+  userId      String   @map("user_id")
+  watchedAt   DateTime @default(now()) @map("watched_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project   @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  task      Task      @relation(fields: [taskId, projectId], references: [id, projectId], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId], map: "task_watchers_task_user_unique")
+  @@index([userId, watchedAt])
+  @@index([taskId, watchedAt])
+  @@index([projectId, taskId])
+  @@map("task_watchers")
 }
 
 model TaskActivity {

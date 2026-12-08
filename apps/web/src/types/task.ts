@@ -58,6 +58,8 @@ export interface Task {
   parent: TaskParentSummary | null;
   subtaskProgress: SubtaskProgress;
   commentCount: number;
+  watcherCount: number;
+  isWatching: boolean;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -101,7 +103,7 @@ export interface MoveTaskInput {
 /** List view DTO: the detail DTO minus the heavy `description` field and detail-only relations. */
 export type TaskListItem = Omit<
   Task,
-  'description' | 'parent' | 'subtaskProgress' | 'commentCount'
+  'description' | 'parent' | 'subtaskProgress' | 'commentCount' | 'watcherCount' | 'isWatching'
 >;
 
 export type TaskListSort = 'createdAt' | 'updatedAt' | 'dueDate' | 'priority' | 'key';

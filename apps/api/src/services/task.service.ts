@@ -23,6 +23,7 @@ import type {
 import type { BoardQueryInput } from '../schemas/board.schemas.js';
 import { ensureWorkflowStatusDefaults } from './workflow-status.service.js';
 import { recordTaskActivities, recordTaskActivity } from './task-activity.service.js';
+import { getTaskWatcherSummary } from './task-watcher.service.js';
 
 const taskSelect = {
   id: true,
@@ -161,6 +162,8 @@ export interface TaskDto {
   parent: TaskParentSummaryDto | null;
   subtaskProgress: SubtaskProgressDto;
   commentCount: number;
+  watcherCount: number;
+  isWatching: boolean;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -173,7 +176,7 @@ export interface TaskResult {
 /** Public list DTO: the detail DTO minus the heavy `description` field and detail-only relations. */
 export type TaskListItemDto = Omit<
   TaskDto,
-  'description' | 'parent' | 'subtaskProgress' | 'commentCount'
+  'description' | 'parent' | 'subtaskProgress' | 'commentCount' | 'watcherCount' | 'isWatching'
 >;
 
 export interface TaskListResult {
@@ -244,7 +247,12 @@ function toBaseDto(row: TaskListRow): TaskListItemDto {
   };
 }
 
-function toDto(row: TaskRow, subtaskProgress: SubtaskProgressDto, commentCount: number): TaskDto {
+function toDto(
+  row: TaskRow,
+  subtaskProgress: SubtaskProgressDto,
+  commentCount: number,
+  watcherSummary: { watcherCount: number; isWatching: boolean },
+): TaskDto {
   return {
     description: row.description,
     ...toBaseDto(row),
@@ -259,6 +267,8 @@ function toDto(row: TaskRow, subtaskProgress: SubtaskProgressDto, commentCount: 
       : null,
     subtaskProgress,
     commentCount,
+    watcherCount: watcherSummary.watcherCount,
+    isWatching: watcherSummary.isWatching,
   };
 }
 
@@ -476,13 +486,18 @@ async function getCommentCount(
   return prisma.taskComment.count({ where: { workspaceId, projectId, taskId, deletedAt: null } });
 }
 
-async function toTaskResult(taskId: string, projectId: string): Promise<TaskResult> {
+async function toTaskResult(
+  taskId: string,
+  projectId: string,
+  actorUserId: string,
+): Promise<TaskResult> {
   const task = await findTask(taskId, projectId);
-  const [subtaskProgress, commentCount] = await Promise.all([
+  const [subtaskProgress, commentCount, watcherSummary] = await Promise.all([
     getSubtaskProgress(prisma, projectId, taskId),
     getCommentCount(task.workspaceId, projectId, taskId),
+    getTaskWatcherSummary(task.id, actorUserId),
   ]);
-  return { task: toDto(task, subtaskProgress, commentCount) };
+  return { task: toDto(task, subtaskProgress, commentCount, watcherSummary) };
 }
 
 export async function getTask(
@@ -492,7 +507,7 @@ export async function getTask(
   actorUserId: string,
 ): Promise<TaskResult> {
   await resolveProjectAccess(workspaceId, projectId, actorUserId);
-  return toTaskResult(taskId, projectId);
+  return toTaskResult(taskId, projectId, actorUserId);
 }
 
 export async function createTask(
@@ -589,7 +604,9 @@ export async function createTask(
 
         return row;
       });
-      return { task: toDto(row, { total: 0, completed: 0 }, 0) };
+      return {
+        task: toDto(row, { total: 0, completed: 0 }, 0, { watcherCount: 0, isWatching: false }),
+      };
     } catch (error) {
       if (isTaskKeyCollision(error)) {
         if (attempt < 2) continue;
@@ -839,7 +856,7 @@ export async function updateTask(
     await recordTaskActivities(tx, events);
   });
 
-  return toTaskResult(taskId, projectId);
+  return toTaskResult(taskId, projectId, actorUserId);
 }
 
 export async function moveTask(
@@ -969,7 +986,7 @@ export async function moveTask(
     }
   });
 
-  return toTaskResult(taskId, projectId);
+  return toTaskResult(taskId, projectId, actorUserId);
 }
 
 async function setArchived(
@@ -992,7 +1009,7 @@ async function setArchived(
   }
   if (archived === (current.archivedAt !== null)) {
     // Idempotent: already in the requested state.
-    return toTaskResult(taskId, projectId);
+    return toTaskResult(taskId, projectId, actorUserId);
   }
 
   await prisma.$transaction(async (tx) => {
@@ -1023,7 +1040,7 @@ async function setArchived(
     });
   });
 
-  return toTaskResult(taskId, projectId);
+  return toTaskResult(taskId, projectId, actorUserId);
 }
 
 export function archiveTask(

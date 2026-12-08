@@ -6,6 +6,7 @@ import { taskController } from '../controllers/task.controller.js';
 import { taskCommentController } from '../controllers/task-comment.controller.js';
 import { taskAttachmentController } from '../controllers/task-attachment.controller.js';
 import { taskActivityController } from '../controllers/task-activity.controller.js';
+import { taskWatcherController } from '../controllers/task-watcher.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const uploadSigningRateLimiter = rateLimit({
@@ -31,6 +32,9 @@ tasksRouter.get('/', requireAuth, ...taskController.list);
 tasksRouter.get('/:taskId', requireAuth, ...taskController.get);
 tasksRouter.get('/:taskId/subtasks', requireAuth, ...taskController.listSubtasks);
 tasksRouter.get('/:taskId/activity', requireAuth, ...taskActivityController.list);
+tasksRouter.get('/:taskId/watchers', requireAuth, ...taskWatcherController.list);
+tasksRouter.post('/:taskId/watch', requireAuth, ...taskWatcherController.watch);
+tasksRouter.delete('/:taskId/watch', requireAuth, ...taskWatcherController.unwatch);
 tasksRouter.get('/:taskId/comments', requireAuth, ...taskCommentController.list);
 tasksRouter.get(
   '/:taskId/mention-candidates',

@@ -1,4 +1,4 @@
-import { apiRequest } from '@/lib/api-client';
+﻿import { apiRequest } from '@/lib/api-client';
 import type {
   CreateTaskInput,
   MoveTaskInput,
@@ -10,6 +10,7 @@ import type {
   TaskListResponse,
   UpdateTaskInput,
 } from '@/types/task';
+import type { TaskWatchState, TaskWatcherListResult } from '@/types/task-watcher';
 
 function taskPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projects/${projectId}/tasks`;
@@ -140,5 +141,39 @@ export function restoreTask(
 ): Promise<{ task: Task }> {
   return apiRequest<{ task: Task }>(`${taskPath(workspaceId, projectId)}/${taskId}/restore`, {
     method: 'POST',
+  });
+}
+
+export function listTaskWatchers(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  options?: { page?: number; limit?: number },
+): Promise<TaskWatcherListResult> {
+  const params = new URLSearchParams();
+  params.set('page', String(options?.page ?? 1));
+  params.set('limit', String(options?.limit ?? 20));
+  return apiRequest<TaskWatcherListResult>(
+    `${taskPath(workspaceId, projectId)}/${taskId}/watchers?${params.toString()}`,
+  );
+}
+
+export function watchTask(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+): Promise<TaskWatchState> {
+  return apiRequest<TaskWatchState>(`${taskPath(workspaceId, projectId)}/${taskId}/watch`, {
+    method: 'POST',
+  });
+}
+
+export function unwatchTask(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+): Promise<TaskWatchState> {
+  return apiRequest<TaskWatchState>(`${taskPath(workspaceId, projectId)}/${taskId}/watch`, {
+    method: 'DELETE',
   });
 }

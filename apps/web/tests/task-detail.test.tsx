@@ -98,6 +98,8 @@ function task(overrides: Partial<Task> = {}): Task {
     parent: null,
     subtaskProgress: { total: 0, completed: 0 },
     commentCount: 0,
+    watcherCount: 0,
+    isWatching: false,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-02T00:00:00.000Z',

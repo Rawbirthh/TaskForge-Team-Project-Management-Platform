@@ -186,6 +186,8 @@ describe('TaskBoardPage (Feature 17)', () => {
         parent: null,
         subtaskProgress: { total: 0, completed: 0 },
         commentCount: 0,
+        watcherCount: 0,
+        isWatching: false,
       },
     });
   });
