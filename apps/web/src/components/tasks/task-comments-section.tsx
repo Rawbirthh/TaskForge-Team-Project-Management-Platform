@@ -1,4 +1,4 @@
-﻿import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+﻿import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -57,6 +57,8 @@ export function TaskCommentsSection({
 }: Props) {
   const queryClient = useQueryClient();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const didInitialScrollRef = useRef(false);
   const [page, setPage] = useState(1);
   const [loaded, setLoaded] = useState<TaskComment[]>([]);
   const [body, setBody] = useState('');
@@ -85,6 +87,61 @@ export function TaskCommentsSection({
     return merged;
   }, [commentsQuery.data, loaded, page]);
 
+  function scrollToBottom() {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = listRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
+      });
+    });
+  }
+
+  async function loadToLatest() {
+    const first = await queryClient.fetchQuery({
+      queryKey: ['task-comments', workspaceId, projectId, taskId, 1],
+      queryFn: () => listTaskComments(workspaceId, projectId, taskId, 1, 20),
+    });
+    const lastPage = Math.max(1, Math.ceil(first.total / first.limit));
+    if (lastPage === 1) {
+      setLoaded([]);
+      setPage(1);
+      scrollToBottom();
+      return;
+    }
+
+    const all = [...first.items];
+    for (let p = 2; p <= lastPage; p++) {
+      const pageData = await queryClient.fetchQuery({
+        queryKey: ['task-comments', workspaceId, projectId, taskId, p],
+        queryFn: () => listTaskComments(workspaceId, projectId, taskId, p, 20),
+      });
+      for (const c of pageData.items) {
+        if (!all.some((x) => x.id === c.id)) all.push(c);
+      }
+    }
+
+    const lastPageItems = all.slice((lastPage - 1) * first.limit);
+    const previousItems = all.slice(0, (lastPage - 1) * first.limit);
+    // Keep previous pages in "loaded" and show last page as current page.
+    setLoaded(previousItems);
+    setPage(lastPage);
+    // Ensure current page query has data available.
+    queryClient.setQueryData(['task-comments', workspaceId, projectId, taskId, lastPage], {
+      ...first,
+      page: lastPage,
+      items: lastPageItems,
+    });
+    scrollToBottom();
+  }
+
+  useEffect(() => {
+    if (didInitialScrollRef.current) return;
+    if (!commentsQuery.data || commentsQuery.isFetching) return;
+    didInitialScrollRef.current = true;
+    void loadToLatest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commentsQuery.data, commentsQuery.isFetching]);
+
   const candidatesQuery = useQuery({
     queryKey: ['mention-candidates', workspaceId, projectId, taskId, mentionQuery],
     queryFn: () => listMentionCandidates(workspaceId, projectId, taskId, mentionQuery),
@@ -99,9 +156,7 @@ export function TaskCommentsSection({
     setFormError(null);
   }
 
-  async function refreshComments() {
-    setPage(1);
-    setLoaded([]);
+  async function refreshComments(options?: { scrollToLatest?: boolean }) {
     await Promise.all([
       queryClient.invalidateQueries({
         queryKey: ['task-comments', workspaceId, projectId, taskId],
@@ -111,6 +166,15 @@ export function TaskCommentsSection({
         queryKey: ['task-activity', workspaceId, projectId, taskId],
       }),
     ]);
+
+    if (options?.scrollToLatest) {
+      await loadToLatest();
+      return;
+    }
+
+    // Keep existing simple refresh behavior for edit/delete.
+    setLoaded([]);
+    setPage(1);
   }
 
   const createMutation = useMutation({
@@ -122,7 +186,7 @@ export function TaskCommentsSection({
     },
     onSuccess: async () => {
       resetComposer();
-      await refreshComments();
+      await refreshComments({ scrollToLatest: true });
     },
     onError: (error) => setFormError(errorMessage(error)),
   });
@@ -259,7 +323,7 @@ export function TaskCommentsSection({
           <p className="text-sm text-muted">No comments yet.</p>
         ) : null}
 
-        <div className="max-h-[28rem] overflow-y-auto pr-1">
+        <div ref={listRef} className="max-h-[28rem] overflow-y-auto pr-1">
           <ul className="space-y-4">
             {items.map((comment) => (
               <li key={comment.id} className="border-border rounded-md border p-3">

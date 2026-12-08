@@ -13,6 +13,7 @@ import {
   parseTaskListParams,
 } from '@/features/projects/task-list-params';
 import { useProjectTaskRealtime } from '@/features/projects/use-project-task-realtime';
+import { ProjectPresence } from '@/components/projects/project-presence';
 import { TaskListFilters } from '@/components/tasks/task-list-filters';
 import { TaskListTable } from '@/components/tasks/task-list-table';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -54,7 +55,7 @@ export function TaskListPage() {
     direction: state.direction,
   };
 
-  useProjectTaskRealtime({
+  const { viewers, viewerCount } = useProjectTaskRealtime({
     workspaceId,
     projectId,
     enabled: Boolean(workspaceId && projectId),
@@ -170,6 +171,7 @@ export function TaskListPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ProjectPresence viewers={viewers} viewerCount={viewerCount} />
           <Link
             to={`/app/projects/${projectId}/board?workspaceId=${encodeURIComponent(workspaceId)}`}
             className={buttonVariants({ variant: 'secondary', size: 'sm' })}

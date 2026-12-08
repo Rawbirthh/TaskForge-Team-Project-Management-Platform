@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskDetailPage } from '@/pages/task-detail-page';
 import { SelectedWorkspaceProvider } from '@/features/workspaces/selected-workspace-context';
+import { useProjectTaskRealtime } from '@/features/projects/use-project-task-realtime';
 import { getProject } from '@/features/projects/project-api';
 import { listProjectLabels } from '@/features/projects/project-label-api';
 import { listProjectMembers } from '@/features/projects/project-membership-api';
@@ -12,6 +13,7 @@ import { listWorkflowStatuses } from '@/features/projects/workflow-status-api';
 import { ApiError } from '@/lib/api-client';
 import type { ProjectAccess, ProjectSummary, WorkflowStatus } from '@/types/project';
 import type { Task } from '@/types/task';
+import type { CommentChangedPayload, TaskChangedPayload } from '@/types/realtime';
 
 vi.mock('@/features/projects/project-api', () => ({
   getProject: vi.fn(),
@@ -59,7 +61,7 @@ vi.mock('sonner', () => ({
 }));
 
 vi.mock('@/features/projects/use-project-task-realtime', () => ({
-  useProjectTaskRealtime: vi.fn(),
+  useProjectTaskRealtime: vi.fn(() => ({ viewers: [], viewerCount: 0 })),
 }));
 
 vi.mock('@/features/auth/auth-context', () => ({
@@ -74,6 +76,7 @@ const restoreTaskMock = vi.mocked(restoreTask);
 const listWorkflowStatusesMock = vi.mocked(listWorkflowStatuses);
 const listProjectMembersMock = vi.mocked(listProjectMembers);
 const listProjectLabelsMock = vi.mocked(listProjectLabels);
+const realtimeMock = vi.mocked(useProjectTaskRealtime);
 
 function task(overrides: Partial<Task> = {}): Task {
   const base: Task = {
@@ -145,6 +148,45 @@ function access(overrides: Partial<ProjectAccess> = {}): ProjectAccess {
   return { ...base, ...overrides };
 }
 
+function commentPayload(action: 'created' | 'updated' | 'deleted'): CommentChangedPayload {
+  return {
+    v: 1,
+    action,
+    workspaceId: 'ws_1',
+    projectId: 'p1',
+    taskId: 't1',
+    commentId: 'c1',
+    actorUserId: 'u2',
+    occurredAt: '2026-01-02T00:00:00.000Z',
+  };
+}
+
+function taskChangedPayload(): TaskChangedPayload {
+  return {
+    v: 1,
+    kind: 'TASK_UPDATED',
+    workspaceId: 'ws_1',
+    projectId: 'p1',
+    taskId: 't1',
+    actorUserId: 'u2',
+    occurredAt: '2026-01-02T00:00:00.000Z',
+    task: {
+      id: 't1',
+      projectId: 'p1',
+      workspaceId: 'ws_1',
+      statusId: 's1',
+      assigneeId: 'u2',
+      priority: 'URGENT',
+      dueDate: '2026-03-05',
+      startDate: '2026-03-01',
+      updatedAt: '2026-01-02T00:00:00.000Z',
+      archivedAt: null,
+      boardPosition: 1,
+      parentTaskId: null,
+    },
+  };
+}
+
 function renderPage(initialEntry = '/app/projects/p1/tasks/t1?workspaceId=ws_1') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -164,6 +206,7 @@ function renderPage(initialEntry = '/app/projects/p1/tasks/t1?workspaceId=ws_1')
 
 beforeEach(() => {
   window.localStorage.setItem('taskforge:selectedWorkspaceId', 'ws_1');
+  realtimeMock.mockReturnValue({ viewers: [], viewerCount: 0 });
   getTaskMock.mockResolvedValue({ task: task() });
   getProjectMock.mockResolvedValue({ project: project(), access: access() });
   const statuses: WorkflowStatus[] = [
@@ -338,5 +381,48 @@ describe('task detail page', () => {
 
     expect(await screen.findByText('Unassigned')).toBeInTheDocument();
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('renders project presence from the realtime hook', async () => {
+    realtimeMock.mockReturnValue({
+      viewers: [
+        { userId: 'u2', displayName: 'Grace' },
+        { userId: 'u3', displayName: 'Ada' },
+      ],
+      viewerCount: 2,
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('Viewing now')).toBeInTheDocument();
+    expect(screen.getByText('Grace, Ada')).toBeInTheDocument();
+    expect(realtimeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: 'ws_1', projectId: 'p1', taskId: 't1' }),
+    );
+  });
+
+  it('shows and dismisses action-specific comment notices without replacing the task-change banner', async () => {
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Draft the spec' });
+    const options = realtimeMock.mock.calls.at(-1)?.[0];
+    expect(options).toBeDefined();
+
+    act(() => options?.onCommentChanged?.(commentPayload('created')));
+    expect(await screen.findByText('New comment added')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('New comment added')).not.toBeInTheDocument();
+
+    act(() => options?.onCommentChanged?.(commentPayload('updated')));
+    expect(await screen.findByText('Comment updated')).toBeInTheDocument();
+
+    act(() => options?.onTaskChanged?.(taskChangedPayload()));
+    expect(
+      await screen.findByText(
+        'This task was updated by someone else. Refresh to see the latest version.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Comment updated')).toBeInTheDocument();
   });
 });

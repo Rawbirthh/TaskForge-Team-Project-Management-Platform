@@ -6,6 +6,7 @@ import type {
   RealtimeSocketData,
   ServerToClientEvents,
 } from './realtime.types.js';
+import type { PresenceViewerSource } from './realtime-presence.js';
 import { projectRoom, workspaceRoom } from './realtime-rooms.js';
 
 export type RealtimeSocket = Socket<
@@ -15,12 +16,26 @@ export type RealtimeSocket = Socket<
   RealtimeSocketData
 >;
 
+export interface ProjectRoomRef {
+  workspaceId: string;
+  projectId: string;
+}
+
 interface SocketMeta {
   userId: string;
   sessionId: string;
+  displayName: string;
   workspaceIds: Set<string>;
   // projectId -> workspaceId (workspaceId needed for workspace-scoped eviction)
   projectIds: Map<string, string>;
+}
+
+function uniqueProjectRoomRefs(refs: ProjectRoomRef[]): ProjectRoomRef[] {
+  const unique = new Map<string, ProjectRoomRef>();
+  for (const ref of refs) {
+    unique.set(`${ref.workspaceId}:${ref.projectId}`, ref);
+  }
+  return [...unique.values()];
 }
 
 export class RealtimeRegistry {
@@ -30,11 +45,12 @@ export class RealtimeRegistry {
   private readonly socketIdsBySessionId = new Map<string, Set<string>>();
 
   register(socket: RealtimeSocket): void {
-    const { userId, sessionId } = socket.data;
+    const { userId, sessionId, displayName } = socket.data;
     this.socketsById.set(socket.id, socket);
     this.metaBySocketId.set(socket.id, {
       userId,
       sessionId,
+      displayName,
       workspaceIds: new Set(),
       projectIds: new Map(),
     });
@@ -54,11 +70,20 @@ export class RealtimeRegistry {
     sessionSet.add(socket.id);
   }
 
-  unregister(socketId: string): void {
+  unregister(socketId: string): ProjectRoomRef[] {
     const meta = this.metaBySocketId.get(socketId);
+    const affectedProjects = meta
+      ? uniqueProjectRoomRefs(
+          [...meta.projectIds.entries()].map(([projectId, workspaceId]) => ({
+            workspaceId,
+            projectId,
+          })),
+        )
+      : [];
+
     this.socketsById.delete(socketId);
     this.metaBySocketId.delete(socketId);
-    if (!meta) return;
+    if (!meta) return affectedProjects;
 
     const userSet = this.socketIdsByUserId.get(meta.userId);
     if (userSet) {
@@ -71,6 +96,8 @@ export class RealtimeRegistry {
       sessionSet.delete(socketId);
       if (sessionSet.size === 0) this.socketIdsBySessionId.delete(meta.sessionId);
     }
+
+    return affectedProjects;
   }
 
   countForUser(userId: string): number {
@@ -91,6 +118,20 @@ export class RealtimeRegistry {
 
   trackProjectLeave(socketId: string, projectId: string): void {
     this.metaBySocketId.get(socketId)?.projectIds.delete(projectId);
+  }
+
+  getProjectViewers(projectId: string): PresenceViewerSource[] {
+    const uniqueByUserId = new Map<string, string>();
+    for (const meta of this.metaBySocketId.values()) {
+      if (!meta.projectIds.has(projectId)) continue;
+      if (!uniqueByUserId.has(meta.userId)) {
+        uniqueByUserId.set(meta.userId, meta.displayName);
+      }
+    }
+    return [...uniqueByUserId.entries()].map(([userId, displayName]) => ({
+      userId,
+      displayName,
+    }));
   }
 
   disconnectSession(
@@ -126,13 +167,15 @@ export class RealtimeRegistry {
     }
   }
 
-  evictUserFromWorkspace(
+  async evictUserFromWorkspace(
     userId: string,
     workspaceId: string,
     reason: RealtimeAuthorizationRevokedPayload['reason'],
-  ): void {
+  ): Promise<ProjectRoomRef[]> {
     const ids = this.socketIdsByUserId.get(userId);
-    if (!ids) return;
+    if (!ids) return [];
+    const affectedProjects: ProjectRoomRef[] = [];
+
     for (const socketId of ids) {
       const socket = this.socketsById.get(socketId);
       const meta = this.metaBySocketId.get(socketId);
@@ -145,7 +188,7 @@ export class RealtimeRegistry {
           workspaceId,
           reason,
         });
-        void socket.leave(workspaceRoom(workspaceId));
+        await socket.leave(workspaceRoom(workspaceId));
         meta.workspaceIds.delete(workspaceId);
       }
 
@@ -158,20 +201,25 @@ export class RealtimeRegistry {
           projectId,
           reason,
         });
-        void socket.leave(projectRoom(projectId));
+        await socket.leave(projectRoom(projectId));
         meta.projectIds.delete(projectId);
+        affectedProjects.push({ workspaceId, projectId });
       }
     }
+
+    return uniqueProjectRoomRefs(affectedProjects);
   }
 
-  evictUserFromProject(
+  async evictUserFromProject(
     userId: string,
     workspaceId: string,
     projectId: string,
     reason: RealtimeAuthorizationRevokedPayload['reason'],
-  ): void {
+  ): Promise<ProjectRoomRef[]> {
     const ids = this.socketIdsByUserId.get(userId);
-    if (!ids) return;
+    if (!ids) return [];
+    const affectedProjects: ProjectRoomRef[] = [];
+
     for (const socketId of ids) {
       const socket = this.socketsById.get(socketId);
       const meta = this.metaBySocketId.get(socketId);
@@ -185,8 +233,11 @@ export class RealtimeRegistry {
         projectId,
         reason,
       });
-      void socket.leave(projectRoom(projectId));
+      await socket.leave(projectRoom(projectId));
       meta.projectIds.delete(projectId);
+      affectedProjects.push({ workspaceId, projectId });
     }
+
+    return uniqueProjectRoomRefs(affectedProjects);
   }
 }

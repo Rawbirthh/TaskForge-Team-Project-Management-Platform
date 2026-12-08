@@ -4,12 +4,15 @@ import { ZodError } from 'zod';
 import { corsOrigins, env } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { logger } from '../lib/logger.js';
+import { prisma } from '../lib/prisma.js';
 import { authenticateAccessToken } from '../services/auth.service.js';
 import { getActiveMembership } from '../services/membership.service.js';
 import { resolveProjectAccess } from '../services/project-access.js';
+import { buildProjectPresencePayload } from './realtime-presence.js';
 import { RealtimeRegistry, type RealtimeSocket } from './realtime-registry.js';
 import { projectRoom, userRoom, workspaceRoom } from './realtime-rooms.js';
 import {
+  projectPresencePayloadSchema,
   realtimeProjectRoomSchema,
   realtimeWorkspaceRoomSchema,
   socketAuthSchema,
@@ -17,6 +20,7 @@ import {
 import type {
   ClientToServerEvents,
   InterServerEvents,
+  ProjectPresencePayload,
   RealtimeAck,
   RealtimeSocketData,
   ServerToClientEvents,
@@ -35,6 +39,43 @@ type RealtimeServer = Server<
 
 let io: RealtimeServer | null = null;
 const registry = new RealtimeRegistry();
+
+function emitProjectPresence(workspaceId: string, projectId: string): void {
+  const current = io;
+  if (!current) return;
+
+  const payload = buildProjectPresencePayload(
+    workspaceId,
+    projectId,
+    registry.getProjectViewers(projectId),
+  );
+  const parsed = projectPresencePayloadSchema.safeParse(payload);
+  if (!parsed.success) {
+    logger.error(
+      {
+        event: 'presence:updated',
+        workspaceId,
+        projectId,
+        issues: parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          code: issue.code,
+        })),
+      },
+      'Skipped realtime presence update: invalid payload',
+    );
+    return;
+  }
+
+  try {
+    const data: ProjectPresencePayload = parsed.data;
+    current.to(projectRoom(projectId)).emit('presence:updated', data);
+  } catch (error) {
+    logger.error(
+      { err: error, event: 'presence:updated', workspaceId, projectId },
+      'Failed to publish realtime presence update',
+    );
+  }
+}
 
 function validationDetails(error: ZodError): unknown {
   return error.issues.map((issue) => ({
@@ -130,8 +171,18 @@ export function createRealtimeServer(httpServer: HttpServer): RealtimeServer | n
           return;
         }
 
+        const user = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { displayName: true },
+        });
+        if (!user) {
+          next(new Error('UNAUTHENTICATED'));
+          return;
+        }
+
         socket.data.userId = userId;
         socket.data.sessionId = sessionId;
+        socket.data.displayName = user.displayName;
         next();
       } catch (error) {
         next(safeAuthError(error));
@@ -176,6 +227,7 @@ export function createRealtimeServer(httpServer: HttpServer): RealtimeServer | n
         await resolveProjectAccess(input.workspaceId, input.projectId, socket.data.userId);
         await socket.join(projectRoom(input.projectId));
         registry.trackProjectJoin(socket.id, input.projectId, input.workspaceId);
+        emitProjectPresence(input.workspaceId, input.projectId);
         ack?.({ ok: true, data: { workspaceId: input.workspaceId, projectId: input.projectId } });
       } catch (error) {
         ack?.(ackError(error));
@@ -187,6 +239,7 @@ export function createRealtimeServer(httpServer: HttpServer): RealtimeServer | n
         const input = realtimeProjectRoomSchema.parse(payload);
         await socket.leave(projectRoom(input.projectId));
         registry.trackProjectLeave(socket.id, input.projectId);
+        emitProjectPresence(input.workspaceId, input.projectId);
         ack?.({ ok: true, data: { workspaceId: input.workspaceId, projectId: input.projectId } });
       } catch (error) {
         ack?.(ackError(error));
@@ -194,7 +247,10 @@ export function createRealtimeServer(httpServer: HttpServer): RealtimeServer | n
     });
 
     socket.on('disconnect', (reason) => {
-      registry.unregister(socket.id);
+      const affectedProjects = registry.unregister(socket.id);
+      for (const project of affectedProjects) {
+        emitProjectPresence(project.workspaceId, project.projectId);
+      }
       logger.info(
         { socketId: socket.id, userId, sessionId, reason },
         'Realtime socket disconnected',
@@ -214,10 +270,31 @@ export function createRealtimeServer(httpServer: HttpServer): RealtimeServer | n
       registry.disconnectUser(userId, 'SESSION_REVOKED');
     },
     evictUserFromWorkspace: (userId: string, workspaceId: string) => {
-      registry.evictUserFromWorkspace(userId, workspaceId, 'WORKSPACE_ACCESS_REVOKED');
+      void registry
+        .evictUserFromWorkspace(userId, workspaceId, 'WORKSPACE_ACCESS_REVOKED')
+        .then((affectedProjects) => {
+          for (const project of affectedProjects) {
+            emitProjectPresence(project.workspaceId, project.projectId);
+          }
+        })
+        .catch((error: unknown) => {
+          logger.error({ err: error, userId, workspaceId }, 'Realtime workspace eviction failed');
+        });
     },
     evictUserFromProject: (userId: string, workspaceId: string, projectId: string) => {
-      registry.evictUserFromProject(userId, workspaceId, projectId, 'PROJECT_ACCESS_REVOKED');
+      void registry
+        .evictUserFromProject(userId, workspaceId, projectId, 'PROJECT_ACCESS_REVOKED')
+        .then((affectedProjects) => {
+          for (const project of affectedProjects) {
+            emitProjectPresence(project.workspaceId, project.projectId);
+          }
+        })
+        .catch((error: unknown) => {
+          logger.error(
+            { err: error, userId, workspaceId, projectId },
+            'Realtime project eviction failed',
+          );
+        });
     },
   });
 

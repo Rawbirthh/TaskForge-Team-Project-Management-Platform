@@ -9,6 +9,7 @@ import type {
   UpdateTaskCommentInput,
 } from '../schemas/task-comment.schemas.js';
 import { recordTaskActivity } from './task-activity.service.js';
+import { publishCommentChanged } from '../realtime/comment-realtime.publisher.js';
 
 const REACTION_EMOJIS = ['👍', '❤️', '😄', '🎉', '😕', '👀'] as const;
 type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
@@ -330,7 +331,18 @@ export async function createTaskComment(
     return tx.taskComment.findUniqueOrThrow({ where: { id: comment.id }, select: commentSelect });
   });
 
-  return { comment: toDto(created, actorUserId, { canWrite, canManage }) };
+  const result = { comment: toDto(created, actorUserId, { canWrite, canManage }) };
+  publishCommentChanged({
+    v: 1,
+    action: 'created',
+    workspaceId,
+    projectId,
+    taskId,
+    commentId: created.id,
+    actorUserId,
+    occurredAt: result.comment.createdAt,
+  });
+  return result;
 }
 
 export async function updateTaskComment(
@@ -378,7 +390,18 @@ export async function updateTaskComment(
     return tx.taskComment.findUniqueOrThrow({ where: { id: commentId }, select: commentSelect });
   });
 
-  return { comment: toDto(updated, actorUserId, { canWrite, canManage }) };
+  const result = { comment: toDto(updated, actorUserId, { canWrite, canManage }) };
+  publishCommentChanged({
+    v: 1,
+    action: 'updated',
+    workspaceId,
+    projectId,
+    taskId,
+    commentId: updated.id,
+    actorUserId,
+    occurredAt: result.comment.editedAt ?? result.comment.updatedAt,
+  });
+  return result;
 }
 
 export async function deleteTaskComment(
@@ -419,7 +442,18 @@ export async function deleteTaskComment(
     return tx.taskComment.findUniqueOrThrow({ where: { id: commentId }, select: commentSelect });
   });
 
-  return { comment: toDto(deleted, actorUserId, { canWrite, canManage }) };
+  const result = { comment: toDto(deleted, actorUserId, { canWrite, canManage }) };
+  publishCommentChanged({
+    v: 1,
+    action: 'deleted',
+    workspaceId,
+    projectId,
+    taskId,
+    commentId: deleted.id,
+    actorUserId,
+    occurredAt: result.comment.deletedAt ?? result.comment.updatedAt,
+  });
+  return result;
 }
 
 async function getCommentForReaction(
@@ -468,7 +502,18 @@ export async function addTaskCommentReaction(
     update: {},
   });
 
-  return { commentId, reactions: await reactionSummary(commentId, actorUserId) };
+  const result = { commentId, reactions: await reactionSummary(commentId, actorUserId) };
+  publishCommentChanged({
+    v: 1,
+    action: 'reaction_updated',
+    workspaceId,
+    projectId,
+    taskId,
+    commentId,
+    actorUserId,
+    occurredAt: new Date().toISOString(),
+  });
+  return result;
 }
 
 export async function removeTaskCommentReaction(
@@ -489,5 +534,16 @@ export async function removeTaskCommentReaction(
   await getCommentForReaction(workspaceId, projectId, taskId, commentId);
 
   await prisma.taskCommentReaction.deleteMany({ where: { commentId, userId: actorUserId, emoji } });
-  return { commentId, reactions: await reactionSummary(commentId, actorUserId) };
+  const result = { commentId, reactions: await reactionSummary(commentId, actorUserId) };
+  publishCommentChanged({
+    v: 1,
+    action: 'reaction_updated',
+    workspaceId,
+    projectId,
+    taskId,
+    commentId,
+    actorUserId,
+    occurredAt: new Date().toISOString(),
+  });
+  return result;
 }

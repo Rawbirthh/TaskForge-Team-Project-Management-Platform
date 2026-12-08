@@ -71,6 +71,33 @@ export interface TaskChangedPayload {
   changedFields?: TaskChangedField[];
 }
 
+export type CommentChangedAction = 'created' | 'updated' | 'deleted' | 'reaction_updated';
+
+export interface CommentChangedPayload {
+  v: 1;
+  action: CommentChangedAction;
+  workspaceId: string;
+  projectId: string;
+  taskId: string;
+  commentId: string;
+  actorUserId: string;
+  occurredAt: string;
+}
+
+export interface PresenceViewer {
+  userId: string;
+  displayName: string;
+}
+
+export interface ProjectPresencePayload {
+  v: 1;
+  workspaceId: string;
+  projectId: string;
+  viewers: PresenceViewer[];
+  viewerCount: number;
+  occurredAt: string;
+}
+
 export interface WorkspaceRoomData {
   workspaceId: string;
 }
@@ -85,6 +112,8 @@ export interface ServerToClientEvents {
   'realtime:error': (payload: RealtimeErrorPayload) => void;
   'realtime:authorization-revoked': (payload: RealtimeAuthorizationRevokedPayload) => void;
   'task:changed': (payload: TaskChangedPayload) => void;
+  'comment:changed': (payload: CommentChangedPayload) => void;
+  'presence:updated': (payload: ProjectPresencePayload) => void;
 }
 
 export interface ClientToServerEvents {
@@ -111,4 +140,5 @@ export type InterServerEvents = Record<never, never>;
 export interface RealtimeSocketData {
   userId: string;
   sessionId: string;
+  displayName: string;
 }

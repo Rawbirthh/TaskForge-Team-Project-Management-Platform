@@ -7,10 +7,12 @@ import { getProjectErrorMessage } from '@/features/projects/project-form-utils';
 import { useProjectTaskRealtime } from '@/features/projects/use-project-task-realtime';
 import { useAuth } from '@/features/auth/auth-context';
 import { useSelectedWorkspace } from '@/features/workspaces/selected-workspace-context';
+import { ProjectPresence } from '@/components/projects/project-presence';
 import { TaskDetail, TaskDetailSkeleton } from '@/components/tasks/task-detail';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { ErrorState } from '@/components/ui/page-state';
 import { ApiError } from '@/lib/api-client';
+import type { CommentChangedAction } from '@/types/realtime';
 
 function isNotFound(error: unknown): boolean {
   return (
@@ -25,6 +27,13 @@ function isNotFound(error: unknown): boolean {
 function isForbidden(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 403 || error.code === 'FORBIDDEN');
 }
+
+const COMMENT_NOTICE_MESSAGES: Record<CommentChangedAction, string> = {
+  created: 'New comment added',
+  updated: 'Comment updated',
+  deleted: 'Comment deleted',
+  reaction_updated: 'Comment reaction updated',
+};
 
 interface TaskStatePanelProps {
   title: string;
@@ -73,15 +82,22 @@ export function TaskDetailPage() {
   });
 
   const [remoteChanged, setRemoteChanged] = useState(false);
+  const [commentNotice, setCommentNotice] = useState<CommentChangedAction | null>(null);
 
-  useProjectTaskRealtime({
+  const { viewers, viewerCount } = useProjectTaskRealtime({
     workspaceId,
     projectId,
     enabled: Boolean(workspaceId && projectId),
     currentUserId: user?.id,
+    taskId,
     onTaskChanged: (payload) => {
       if (payload.taskId === taskId) {
         setRemoteChanged(true);
+      }
+    },
+    onCommentChanged: (payload) => {
+      if (payload.taskId === taskId) {
+        setCommentNotice(payload.action);
       }
     },
   });
@@ -147,11 +163,28 @@ export function TaskDetailPage() {
 
   return (
     <section className="space-y-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to={backHref} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
           Back to project
         </Link>
+        <ProjectPresence viewers={viewers} viewerCount={viewerCount} />
       </div>
+      {commentNotice ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-info/40 bg-info/10 px-4 py-3 text-sm text-ink"
+        >
+          <p>{COMMENT_NOTICE_MESSAGES[commentNotice]}</p>
+          <button
+            type="button"
+            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+            onClick={() => setCommentNotice(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       {remoteChanged ? (
         <div
           role="status"

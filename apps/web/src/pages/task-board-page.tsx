@@ -14,6 +14,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 // no shared PageHeader component; use the same inline header pattern as task-list-page
 import { TaskBoardColumnView } from '@/components/tasks/task-board-column';
 import { TaskBoardFilters } from '@/components/tasks/task-board-filters';
+import { ProjectPresence } from '@/components/projects/project-presence';
 import { canWriteTasks, invalidateTaskData } from '@/components/tasks/task-utils';
 // (no Alert component in this codebase; use inline banners consistent with project-detail-page)
 import { Button } from '@/components/ui/button';
@@ -199,7 +200,7 @@ export function TaskBoardPage() {
     enabled: !!workspaceId && !!projectId,
   });
 
-  useProjectTaskRealtime({
+  const { viewers, viewerCount } = useProjectTaskRealtime({
     workspaceId,
     projectId,
     enabled: !!workspaceId && !!projectId,
@@ -375,6 +376,7 @@ export function TaskBoardPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ProjectPresence viewers={viewers} viewerCount={viewerCount} />
           <Link
             to={`/app/projects/${projectId}?workspaceId=${encodeURIComponent(workspaceId)}`}
             className={buttonVariants({ variant: 'secondary', size: 'sm' })}

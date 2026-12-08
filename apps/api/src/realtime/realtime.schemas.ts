@@ -19,6 +19,45 @@ export type SocketAuthInput = z.infer<typeof socketAuthSchema>;
 export type RealtimeWorkspaceRoomInput = z.infer<typeof realtimeWorkspaceRoomSchema>;
 export type RealtimeProjectRoomInput = z.infer<typeof realtimeProjectRoomSchema>;
 
+export const COMMENT_CHANGED_ACTIONS = [
+  'created',
+  'updated',
+  'deleted',
+  'reaction_updated',
+] as const;
+
+export const commentChangedActionSchema = z.enum(COMMENT_CHANGED_ACTIONS);
+
+export const commentChangedPayloadSchema = z.object({
+  v: z.literal(1),
+  action: commentChangedActionSchema,
+  workspaceId: z.string().cuid(),
+  projectId: z.string().cuid(),
+  taskId: z.string().cuid(),
+  commentId: z.string().cuid(),
+  actorUserId: z.string().cuid(),
+  occurredAt: z.string().datetime(),
+});
+
+export const presenceViewerSchema = z.object({
+  userId: z.string().cuid(),
+  displayName: z.string().trim().min(1).max(80),
+});
+
+export const projectPresencePayloadSchema = z
+  .object({
+    v: z.literal(1),
+    workspaceId: z.string().cuid(),
+    projectId: z.string().cuid(),
+    viewers: z.array(presenceViewerSchema).max(20),
+    viewerCount: z.number().int().min(0),
+    occurredAt: z.string().datetime(),
+  })
+  .refine((value) => value.viewerCount >= value.viewers.length, {
+    message: 'viewerCount must be at least the number of returned viewers',
+    path: ['viewerCount'],
+  });
+
 export const taskChangedKindSchema = z.enum([
   'TASK_CREATED',
   'TASK_UPDATED',
