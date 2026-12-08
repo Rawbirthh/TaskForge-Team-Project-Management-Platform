@@ -16,6 +16,36 @@ export interface RealtimeAuthorizationRevokedPayload {
   reason: 'SESSION_REVOKED' | 'WORKSPACE_ACCESS_REVOKED' | 'PROJECT_ACCESS_REVOKED';
 }
 
+export type TaskChangedKind =
+  'TASK_CREATED' | 'TASK_UPDATED' | 'TASK_MOVED' | 'TASK_ARCHIVED' | 'TASK_RESTORED';
+
+export interface TaskChangedTaskSnapshot {
+  id: string;
+  projectId: string;
+  workspaceId: string;
+  statusId: string;
+  assigneeId: string | null;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  dueDate: string | null;
+  startDate: string | null;
+  updatedAt: string;
+  archivedAt: string | null;
+  boardPosition: number;
+  parentTaskId: string | null;
+}
+
+export interface TaskChangedPayload {
+  v: 1;
+  kind: TaskChangedKind;
+  workspaceId: string;
+  projectId: string;
+  taskId: string;
+  actorUserId: string;
+  occurredAt: string;
+  task: TaskChangedTaskSnapshot;
+  changedFields?: string[];
+}
+
 export interface WorkspaceRoomData {
   workspaceId: string;
 }
@@ -29,6 +59,7 @@ export interface RealtimeServerToClientEvents {
   'realtime:connected': (payload: RealtimeConnectedPayload) => void;
   'realtime:error': (payload: { v: 1; code: string; message: string; requestId?: string }) => void;
   'realtime:authorization-revoked': (payload: RealtimeAuthorizationRevokedPayload) => void;
+  'task:changed': (payload: TaskChangedPayload) => void;
 }
 
 export interface RealtimeClientToServerEvents {

@@ -24,6 +24,12 @@ import type { BoardQueryInput } from '../schemas/board.schemas.js';
 import { ensureWorkflowStatusDefaults } from './workflow-status.service.js';
 import { recordTaskActivities, recordTaskActivity } from './task-activity.service.js';
 import { getTaskWatcherSummary } from './task-watcher.service.js';
+import { publishTaskChanged } from '../realtime/task-realtime.publisher.js';
+import type {
+  TaskChangedField,
+  TaskChangedKind,
+  TaskChangedTaskSnapshot,
+} from '../realtime/realtime.types.js';
 
 const taskSelect = {
   id: true,
@@ -486,6 +492,69 @@ async function getCommentCount(
   return prisma.taskComment.count({ where: { workspaceId, projectId, taskId, deletedAt: null } });
 }
 
+const taskRealtimeSelect = {
+  id: true,
+  workspaceId: true,
+  projectId: true,
+  statusId: true,
+  assigneeId: true,
+  priority: true,
+  dueDate: true,
+  startDate: true,
+  updatedAt: true,
+  archivedAt: true,
+  boardPosition: true,
+  parentTaskId: true,
+} as const;
+
+type TaskRealtimeRow = Prisma.TaskGetPayload<{ select: typeof taskRealtimeSelect }>;
+
+function toTaskChangedSnapshot(row: TaskRealtimeRow): TaskChangedTaskSnapshot {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    workspaceId: row.workspaceId,
+    statusId: row.statusId,
+    assigneeId: row.assigneeId,
+    priority: row.priority,
+    dueDate: toDateOnly(row.dueDate),
+    startDate: toDateOnly(row.startDate),
+    updatedAt: row.updatedAt.toISOString(),
+    archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
+    boardPosition: row.boardPosition,
+    parentTaskId: row.parentTaskId,
+  };
+}
+
+async function publishCommittedTaskChange(params: {
+  workspaceId: string;
+  projectId: string;
+  taskId: string;
+  actorUserId: string;
+  kind: TaskChangedKind;
+  changedFields?: TaskChangedField[];
+}): Promise<void> {
+  const row = await prisma.task.findFirst({
+    where: { id: params.taskId, projectId: params.projectId, workspaceId: params.workspaceId },
+    select: taskRealtimeSelect,
+  });
+  if (!row) return;
+
+  publishTaskChanged({
+    v: 1,
+    kind: params.kind,
+    workspaceId: params.workspaceId,
+    projectId: params.projectId,
+    taskId: params.taskId,
+    actorUserId: params.actorUserId,
+    occurredAt: new Date().toISOString(),
+    task: toTaskChangedSnapshot(row),
+    ...(params.changedFields && params.changedFields.length > 0
+      ? { changedFields: params.changedFields }
+      : {}),
+  });
+}
+
 async function toTaskResult(
   taskId: string,
   projectId: string,
@@ -604,6 +673,15 @@ export async function createTask(
 
         return row;
       });
+
+      await publishCommittedTaskChange({
+        workspaceId,
+        projectId,
+        taskId: row.id,
+        actorUserId,
+        kind: 'TASK_CREATED',
+      });
+
       return {
         task: toDto(row, { total: 0, completed: 0 }, 0, { watcherCount: 0, isWatching: false }),
       };
@@ -856,6 +934,14 @@ export async function updateTask(
     await recordTaskActivities(tx, events);
   });
 
+  await publishCommittedTaskChange({
+    workspaceId,
+    projectId,
+    taskId,
+    actorUserId,
+    kind: 'TASK_UPDATED',
+  });
+
   return toTaskResult(taskId, projectId, actorUserId);
 }
 
@@ -986,6 +1072,14 @@ export async function moveTask(
     }
   });
 
+  await publishCommittedTaskChange({
+    workspaceId,
+    projectId,
+    taskId,
+    actorUserId,
+    kind: 'TASK_MOVED',
+  });
+
   return toTaskResult(taskId, projectId, actorUserId);
 }
 
@@ -1012,7 +1106,7 @@ async function setArchived(
     return toTaskResult(taskId, projectId, actorUserId);
   }
 
-  await prisma.$transaction(async (tx) => {
+  const changed = await prisma.$transaction(async (tx) => {
     const result = await tx.task.updateMany({
       where: { id: taskId, projectId, archivedAt: archived ? null : { not: null } },
       data: { archivedAt: archived ? new Date() : null },
@@ -1027,7 +1121,7 @@ async function setArchived(
         throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
       }
       // Lost race to another lifecycle change; keep idempotent response.
-      return;
+      return false;
     }
 
     await recordTaskActivity(tx, {
@@ -1038,7 +1132,18 @@ async function setArchived(
       eventType: archived ? 'TASK_ARCHIVED' : 'TASK_RESTORED',
       metadata: {},
     });
+    return true;
   });
+
+  if (changed) {
+    await publishCommittedTaskChange({
+      workspaceId,
+      projectId,
+      taskId,
+      actorUserId,
+      kind: archived ? 'TASK_ARCHIVED' : 'TASK_RESTORED',
+    });
+  }
 
   return toTaskResult(taskId, projectId, actorUserId);
 }

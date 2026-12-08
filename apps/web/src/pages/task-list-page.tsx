@@ -12,6 +12,7 @@ import {
   hasTaskListFilters,
   parseTaskListParams,
 } from '@/features/projects/task-list-params';
+import { useProjectTaskRealtime } from '@/features/projects/use-project-task-realtime';
 import { TaskListFilters } from '@/components/tasks/task-list-filters';
 import { TaskListTable } from '@/components/tasks/task-list-table';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -52,6 +53,12 @@ export function TaskListPage() {
     sort: state.sort,
     direction: state.direction,
   };
+
+  useProjectTaskRealtime({
+    workspaceId,
+    projectId,
+    enabled: Boolean(workspaceId && projectId),
+  });
 
   const projectQuery = useQuery({
     queryKey: ['project', workspaceId, projectId],

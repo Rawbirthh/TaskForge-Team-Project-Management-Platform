@@ -30,12 +30,13 @@ import {
   hasBoardFilters,
   parseBoardParams,
 } from '@/features/projects/board-params';
+import { useProjectTaskRealtime } from '@/features/projects/use-project-task-realtime';
 import { useSelectedWorkspace } from '@/features/workspaces/selected-workspace-context';
 import { toast } from 'sonner';
 import { ApiError } from '@/lib/api-client';
 import type { TaskBoardResponse, TaskListItem } from '@/types/task';
 
-const OPTIONS_LIMIT = 100;
+const OPTIONS_LIMIT = 50;
 
 function findColumnByTaskId(board: TaskBoardResponse, taskId: string) {
   return board.columns.find((column) => column.items.some((item) => item.id === taskId)) ?? null;
@@ -195,6 +196,12 @@ export function TaskBoardPage() {
     queryKey: ['project-members', workspaceId, projectId, 'board-options'],
     queryFn: () =>
       listProjectMembers(workspaceId, projectId, 1, OPTIONS_LIMIT, { status: 'ACTIVE' }),
+    enabled: !!workspaceId && !!projectId,
+  });
+
+  useProjectTaskRealtime({
+    workspaceId,
+    projectId,
     enabled: !!workspaceId && !!projectId,
   });
 

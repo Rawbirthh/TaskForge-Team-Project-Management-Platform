@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { getProject } from '@/features/projects/project-api';
 import { getTask } from '@/features/projects/task-api';
 import { getProjectErrorMessage } from '@/features/projects/project-form-utils';
+import { useProjectTaskRealtime } from '@/features/projects/use-project-task-realtime';
+import { useAuth } from '@/features/auth/auth-context';
 import { useSelectedWorkspace } from '@/features/workspaces/selected-workspace-context';
 import { TaskDetail, TaskDetailSkeleton } from '@/components/tasks/task-detail';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -46,6 +48,7 @@ export function TaskDetailPage() {
   const { projectId, taskId } = useParams<{ projectId: string; taskId: string }>();
   const [searchParams] = useSearchParams();
   const { selectedWorkspaceId, setSelectedWorkspaceId } = useSelectedWorkspace();
+  const { user } = useAuth();
 
   // A workspaceId in the URL makes deep links reliable; selection remains navigation state.
   const routeWorkspaceId = searchParams.get('workspaceId');
@@ -67,6 +70,20 @@ export function TaskDetailPage() {
     queryKey: ['project', workspaceId, projectId],
     queryFn: () => getProject(workspaceId!, projectId!),
     enabled: Boolean(workspaceId && projectId),
+  });
+
+  const [remoteChanged, setRemoteChanged] = useState(false);
+
+  useProjectTaskRealtime({
+    workspaceId,
+    projectId,
+    enabled: Boolean(workspaceId && projectId),
+    currentUserId: user?.id,
+    onTaskChanged: (payload) => {
+      if (payload.taskId === taskId) {
+        setRemoteChanged(true);
+      }
+    },
   });
 
   if (!workspaceId || !projectId || !taskId) {
@@ -135,6 +152,35 @@ export function TaskDetailPage() {
           Back to project
         </Link>
       </div>
+      {remoteChanged ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-ink"
+        >
+          <p>This task was updated by someone else. Refresh to see the latest version.</p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              onClick={() => {
+                setRemoteChanged(false);
+                void taskQuery.refetch();
+                void projectQuery.refetch();
+              }}
+            >
+              Refresh
+            </button>
+            <button
+              type="button"
+              className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+              onClick={() => setRemoteChanged(false)}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
       <TaskDetail
         task={task}
         workspaceId={workspaceId}

@@ -58,6 +58,14 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+vi.mock('@/features/projects/use-project-task-realtime', () => ({
+  useProjectTaskRealtime: vi.fn(),
+}));
+
+vi.mock('@/features/auth/auth-context', () => ({
+  useAuth: () => ({ user: { id: 'u1', email: 'test@example.com', displayName: 'Test' } }),
+}));
+
 const getTaskMock = vi.mocked(getTask);
 const getProjectMock = vi.mocked(getProject);
 const updateTaskMock = vi.mocked(updateTask);

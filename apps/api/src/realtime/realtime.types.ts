@@ -28,6 +28,49 @@ export interface RealtimeAuthorizationRevokedPayload {
   reason: RealtimeRevocationReason;
 }
 
+export type TaskChangedKind =
+  'TASK_CREATED' | 'TASK_UPDATED' | 'TASK_MOVED' | 'TASK_ARCHIVED' | 'TASK_RESTORED';
+
+export type TaskChangedField =
+  | 'title'
+  | 'description'
+  | 'statusId'
+  | 'assigneeId'
+  | 'priority'
+  | 'startDate'
+  | 'dueDate'
+  | 'estimate'
+  | 'labelIds'
+  | 'archivedAt'
+  | 'boardPosition';
+
+export interface TaskChangedTaskSnapshot {
+  id: string;
+  projectId: string;
+  workspaceId: string;
+  statusId: string;
+  assigneeId: string | null;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  dueDate: string | null;
+  startDate: string | null;
+  updatedAt: string;
+  archivedAt: string | null;
+  boardPosition: number;
+  parentTaskId: string | null;
+}
+
+export interface TaskChangedPayload {
+  v: 1;
+  kind: TaskChangedKind;
+  workspaceId: string;
+  projectId: string;
+  taskId: string;
+  actorUserId: string;
+  occurredAt: string;
+  task: TaskChangedTaskSnapshot;
+  changedFields?: TaskChangedField[];
+}
+
 export interface WorkspaceRoomData {
   workspaceId: string;
 }
@@ -41,6 +84,7 @@ export interface ServerToClientEvents {
   'realtime:connected': (payload: RealtimeConnectedPayload) => void;
   'realtime:error': (payload: RealtimeErrorPayload) => void;
   'realtime:authorization-revoked': (payload: RealtimeAuthorizationRevokedPayload) => void;
+  'task:changed': (payload: TaskChangedPayload) => void;
 }
 
 export interface ClientToServerEvents {
