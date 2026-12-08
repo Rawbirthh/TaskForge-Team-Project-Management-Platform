@@ -11,6 +11,10 @@ import { mailer } from '../lib/mailer.js';
 import { logger } from '../lib/logger.js';
 import { env } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
+import {
+  disconnectRealtimeSession,
+  disconnectRealtimeUser,
+} from '../realtime/realtime-eviction.js';
 
 export interface PublicUser {
   id: string;
@@ -251,6 +255,7 @@ export async function refreshSession(input: {
       where: { id: reusedSession.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    disconnectRealtimeSession(reusedSession.id);
     throw new AppError(401, 'REFRESH_TOKEN_REUSED', 'Refresh token reuse detected');
   }
 
@@ -310,19 +315,29 @@ export async function logoutSession(input: {
   refreshToken?: string;
 }): Promise<void> {
   if (input.sessionId && input.userId) {
-    await prisma.session.updateMany({
+    const result = await prisma.session.updateMany({
       where: { id: input.sessionId, userId: input.userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    if (result.count > 0) {
+      disconnectRealtimeSession(input.sessionId);
+    }
     return;
   }
 
   if (input.refreshToken) {
     const hash = hashOpaqueToken(input.refreshToken);
-    await prisma.session.updateMany({
-      where: { refreshTokenHash: hash, revokedAt: null },
-      data: { revokedAt: new Date() },
+    const session = await prisma.session.findUnique({
+      where: { refreshTokenHash: hash },
+      select: { id: true, revokedAt: true },
     });
+    if (session && !session.revokedAt) {
+      await prisma.session.update({
+        where: { id: session.id },
+        data: { revokedAt: new Date() },
+      });
+      disconnectRealtimeSession(session.id);
+    }
   }
 }
 
@@ -417,6 +432,8 @@ export async function resetPassword(input: { token: string; password: string }):
       data: { revokedAt: new Date() },
     });
   });
+
+  disconnectRealtimeUser(resetToken.userId);
 }
 
 export async function verifyEmail(input: { token: string }): Promise<void> {

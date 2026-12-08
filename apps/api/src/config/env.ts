@@ -90,6 +90,14 @@ export const envSchema = z
       .max(3_600_000)
       .default(900_000),
     UPLOAD_SIGNING_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(30),
+
+    // Feature 25: Socket.IO realtime foundation
+    REALTIME_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    REALTIME_MAX_CONNECTIONS_PER_USER: z.coerce.number().int().min(1).max(100).default(10),
+    REALTIME_HANDSHAKE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(10_000),
   })
   .superRefine((value, ctx) => {
     if (

@@ -8,6 +8,7 @@ import {
   canSuspendOrRemove,
   isLastOwnerProtected,
 } from '../policies/workspace.policy.js';
+import { evictRealtimeUserFromWorkspace } from '../realtime/realtime-eviction.js';
 
 export interface MembershipSummary {
   id: string;
@@ -217,6 +218,10 @@ export async function updateMember(
     };
   });
 
+  if (updated.status === 'SUSPENDED') {
+    evictRealtimeUserFromWorkspace(updated.userId, workspaceId);
+  }
+
   return updated;
 }
 
@@ -227,7 +232,7 @@ export async function removeMember(
 ): Promise<void> {
   const actor = await getActiveMembership(workspaceId, actorUserId);
 
-  await prisma.$transaction(async (tx) => {
+  const removedUserId = await prisma.$transaction(async (tx) => {
     const target = await tx.workspaceMembership.findFirst({
       where: { id: membershipId, workspaceId },
       select: { id: true, userId: true, role: true, status: true },
@@ -250,7 +255,7 @@ export async function removeMember(
     }
 
     if (target.status === 'REMOVED') {
-      return;
+      return null;
     }
 
     await tx.workspaceMembership.update({
@@ -262,5 +267,11 @@ export async function removeMember(
       where: { userId: target.userId, status: 'ACTIVE', project: { workspaceId } },
       data: { status: 'REMOVED' },
     });
+
+    return target.userId;
   });
+
+  if (removedUserId) {
+    evictRealtimeUserFromWorkspace(removedUserId, workspaceId);
+  }
 }

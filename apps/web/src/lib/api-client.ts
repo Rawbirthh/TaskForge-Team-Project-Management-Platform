@@ -74,6 +74,10 @@ export function getAccessToken(): string | null {
   return authHooks.getAccessToken();
 }
 
+export async function refreshAccessToken(): Promise<string | null> {
+  return refreshAccessTokenOnce();
+}
+
 export function configureAuthHooks(hooks: Partial<AuthHooks>): void {
   authHooks = { ...authHooks, ...hooks };
 }

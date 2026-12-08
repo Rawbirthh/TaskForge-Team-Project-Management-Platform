@@ -3,9 +3,11 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
 import { prisma } from './lib/prisma.js';
+import { closeRealtimeServer, createRealtimeServer } from './realtime/index.js';
 
 const app = createApp();
 const server = createServer(app);
+createRealtimeServer(server);
 
 let isShuttingDown = false;
 
@@ -29,14 +31,20 @@ function shutdown(signal: string): void {
       logger.error({ err: error }, 'HTTP server failed to close cleanly');
     }
 
-    prisma
-      .$disconnect()
-      .catch((disconnectError: unknown) => {
-        logger.error({ err: disconnectError }, 'Prisma failed to disconnect cleanly');
+    void closeRealtimeServer()
+      .catch((realtimeError: unknown) => {
+        logger.error({ err: realtimeError }, 'Realtime server failed to close cleanly');
       })
       .finally(() => {
-        clearTimeout(forceShutdownTimer);
-        process.exit(error ? 1 : 0);
+        prisma
+          .$disconnect()
+          .catch((disconnectError: unknown) => {
+            logger.error({ err: disconnectError }, 'Prisma failed to disconnect cleanly');
+          })
+          .finally(() => {
+            clearTimeout(forceShutdownTimer);
+            process.exit(error ? 1 : 0);
+          });
       });
   });
 }

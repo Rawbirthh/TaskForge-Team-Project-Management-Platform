@@ -12,6 +12,7 @@ import type {
   ProjectMembersListQueryInput,
 } from '../schemas/project-membership.schemas.js';
 import { recordTaskActivity } from './task-activity.service.js';
+import { evictRealtimeUserFromProject } from '../realtime/realtime-eviction.js';
 
 export interface ProjectMemberDto {
   id: string;
@@ -396,7 +397,7 @@ export async function removeProjectMember(
   membershipId: string,
   actorUserId: string,
 ): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  const removedUserId = await prisma.$transaction(async (tx) => {
     const access = await assertCanManageProjectMembers(workspaceId, projectId, actorUserId, tx);
 
     const row = await tx.projectMembership.findFirst({
@@ -422,7 +423,7 @@ export async function removeProjectMember(
     }
 
     if (row.status === 'REMOVED') {
-      return;
+      return null;
     }
 
     const removed = await tx.projectMembership.update({
@@ -442,7 +443,13 @@ export async function removeProjectMember(
         role: removed.role,
       },
     });
+
+    return removed.userId;
   });
+
+  if (removedUserId) {
+    evictRealtimeUserFromProject(removedUserId, workspaceId, projectId);
+  }
 }
 
 export async function markProjectMembershipsRemovedForUser(

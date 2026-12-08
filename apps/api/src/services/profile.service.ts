@@ -6,6 +6,10 @@ import { logger } from '../lib/logger.js';
 import { env } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  disconnectRealtimeSession,
+  disconnectRealtimeUser,
+} from '../realtime/realtime-eviction.js';
 
 const profileSelect = {
   id: true,
@@ -323,6 +327,8 @@ export async function changePassword(
       data: { revokedAt: new Date() },
     });
   });
+
+  disconnectRealtimeUser(userId);
 }
 
 export async function listSessions(
@@ -410,6 +416,7 @@ export async function revokeSession(userId: string, sessionId: string): Promise<
     where: { id: sessionId, userId, revokedAt: null },
     data: { revokedAt: new Date() },
   });
+  disconnectRealtimeSession(sessionId);
 }
 
 export async function deactivateAccount(userId: string): Promise<void> {
