@@ -13,6 +13,8 @@ import type {
 } from '../schemas/project-membership.schemas.js';
 import { recordTaskActivity } from './task-activity.service.js';
 import { evictRealtimeUserFromProject } from '../realtime/realtime-eviction.js';
+import { createNotificationsForRecipients } from './notification.service.js';
+import { publishNotificationsCreated } from '../realtime/notification-realtime.publisher.js';
 
 export interface ProjectMemberDto {
   id: string;
@@ -190,7 +192,7 @@ export async function addProjectMember(
   actorUserId: string,
   input: AddProjectMemberInput,
 ): Promise<ProjectMemberDto> {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const access = await assertCanManageProjectMembers(workspaceId, projectId, actorUserId, tx);
 
     const targetMembership = await tx.workspaceMembership.findFirst({
@@ -284,17 +286,48 @@ export async function addProjectMember(
       },
     });
 
-    return toMemberDto({
-      id: row.id,
-      projectId: row.projectId,
-      userId: row.userId,
+    return {
+      dto: toMemberDto({
+        id: row.id,
+        projectId: row.projectId,
+        userId: row.userId,
+        role: row.role,
+        status: row.status,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        user: row.user,
+      }),
+      targetUserId: row.userId,
       role: row.role,
-      status: row.status,
-      createdAt: row.createdAt,
       updatedAt: row.updatedAt,
-      user: row.user,
-    });
+    };
   });
+
+  if (result.targetUserId !== actorUserId) {
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, workspaceId },
+      select: { name: true },
+    });
+    const notifications = await createNotificationsForRecipients([
+      {
+        recipientUserId: result.targetUserId,
+        actorUserId,
+        type: 'ACCESS_CHANGED',
+        workspaceId,
+        projectId,
+        dedupeKey: `access-changed:project:${projectId}:${result.targetUserId}:ADDED:${result.updatedAt.toISOString()}`,
+        payload: {
+          scope: 'project',
+          change: 'ADDED',
+          projectName: project?.name ?? null,
+          role: result.role,
+        },
+      },
+    ]);
+    await publishNotificationsCreated(notifications);
+  }
+
+  return result.dto;
 }
 
 export async function updateProjectMember(
@@ -304,7 +337,7 @@ export async function updateProjectMember(
   actorUserId: string,
   input: { role: 'MANAGER' | 'CONTRIBUTOR' | 'VIEWER' },
 ): Promise<ProjectMemberDto> {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const access = await assertCanManageProjectMembers(workspaceId, projectId, actorUserId, tx);
 
     const row = await tx.projectMembership.findFirst({
@@ -363,7 +396,8 @@ export async function updateProjectMember(
       include: { user: { select: { id: true, displayName: true, email: true } } },
     });
 
-    if (row.role !== updated.role) {
+    const roleChanged = row.role !== updated.role;
+    if (roleChanged) {
       await recordTaskActivity(tx, {
         workspaceId,
         projectId,
@@ -378,17 +412,51 @@ export async function updateProjectMember(
       });
     }
 
-    return toMemberDto({
-      id: updated.id,
-      projectId: updated.projectId,
-      userId: updated.userId,
+    return {
+      dto: toMemberDto({
+        id: updated.id,
+        projectId: updated.projectId,
+        userId: updated.userId,
+        role: updated.role,
+        status: updated.status,
+        createdAt: updated.createdAt,
+        updatedAt: updated.updatedAt,
+        user: updated.user,
+      }),
+      roleChanged,
+      targetUserId: updated.userId,
       role: updated.role,
-      status: updated.status,
-      createdAt: updated.createdAt,
+      previousRole: row.role,
       updatedAt: updated.updatedAt,
-      user: updated.user,
-    });
+    };
   });
+
+  if (result.roleChanged && result.targetUserId !== actorUserId) {
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, workspaceId },
+      select: { name: true },
+    });
+    const notifications = await createNotificationsForRecipients([
+      {
+        recipientUserId: result.targetUserId,
+        actorUserId,
+        type: 'ACCESS_CHANGED',
+        workspaceId,
+        projectId,
+        dedupeKey: `access-changed:project:${projectId}:${result.targetUserId}:ROLE_CHANGED:${result.updatedAt.toISOString()}`,
+        payload: {
+          scope: 'project',
+          change: 'ROLE_CHANGED',
+          projectName: project?.name ?? null,
+          role: result.role,
+          previousRole: result.previousRole,
+        },
+      },
+    ]);
+    await publishNotificationsCreated(notifications);
+  }
+
+  return result.dto;
 }
 
 export async function removeProjectMember(
@@ -449,6 +517,28 @@ export async function removeProjectMember(
 
   if (removedUserId) {
     evictRealtimeUserFromProject(removedUserId, workspaceId, projectId);
+    if (removedUserId !== actorUserId) {
+      const project = await prisma.project.findFirst({
+        where: { id: projectId, workspaceId },
+        select: { name: true },
+      });
+      const notifications = await createNotificationsForRecipients([
+        {
+          recipientUserId: removedUserId,
+          actorUserId,
+          type: 'ACCESS_CHANGED',
+          workspaceId,
+          projectId,
+          dedupeKey: `access-changed:project:${projectId}:${removedUserId}:REMOVED:${new Date().toISOString()}`,
+          payload: {
+            scope: 'project',
+            change: 'REMOVED',
+            projectName: project?.name ?? null,
+          },
+        },
+      ]);
+      await publishNotificationsCreated(notifications);
+    }
   }
 }
 

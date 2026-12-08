@@ -8,6 +8,8 @@ import { logger } from '../lib/logger.js';
 import type { WorkspaceSummary } from './workspace.service.js';
 import { getActiveMembership, assertWorkspaceExists } from './membership.service.js';
 import { canManageMembers, canInviteRole } from '../policies/workspace.policy.js';
+import { createNotificationsForRecipients } from './notification.service.js';
+import { publishNotificationsCreated } from '../realtime/notification-realtime.publisher.js';
 import type {
   CreateInvitationInput,
   InvitationListQueryInput,
@@ -152,6 +154,25 @@ export async function createInvitation(
       logger.error({ err: error }, 'Failed to send workspace invitation email');
     });
 
+  const invitedUser = await prisma.user.findFirst({
+    where: { email: invitation.email },
+    select: { id: true },
+  });
+  if (invitedUser) {
+    const notifications = await createNotificationsForRecipients([
+      {
+        recipientUserId: invitedUser.id,
+        actorUserId,
+        type: 'WORKSPACE_INVITATION',
+        workspaceId,
+        invitationId: invitation.id,
+        dedupeKey: `workspace-invitation:${invitation.id}:${invitedUser.id}`,
+        payload: { workspaceName: workspace.name },
+      },
+    ]);
+    await publishNotificationsCreated(notifications);
+  }
+
   return toSummary(invitation);
 }
 
@@ -277,6 +298,25 @@ export async function resendInvitation(
       .catch((error) => {
         logger.error({ err: error }, 'Failed to send workspace invitation email');
       });
+  }
+
+  const invitedUser = await prisma.user.findFirst({
+    where: { email: updated.email },
+    select: { id: true },
+  });
+  if (invitedUser && workspace) {
+    const notifications = await createNotificationsForRecipients([
+      {
+        recipientUserId: invitedUser.id,
+        actorUserId,
+        type: 'WORKSPACE_INVITATION',
+        workspaceId,
+        invitationId: updated.id,
+        dedupeKey: `workspace-invitation:${updated.id}:${invitedUser.id}:resend:${updated.expiresAt.toISOString()}`,
+        payload: { workspaceName: workspace.name },
+      },
+    ]);
+    await publishNotificationsCreated(notifications);
   }
 
   return toSummary(updated);

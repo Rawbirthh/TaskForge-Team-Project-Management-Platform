@@ -23,8 +23,13 @@ import type {
 import type { BoardQueryInput } from '../schemas/board.schemas.js';
 import { ensureWorkflowStatusDefaults } from './workflow-status.service.js';
 import { recordTaskActivities, recordTaskActivity } from './task-activity.service.js';
-import { getTaskWatcherSummary } from './task-watcher.service.js';
+import {
+  getTaskWatcherSummary,
+  listEligibleTaskWatcherRecipientIds,
+} from './task-watcher.service.js';
 import { publishTaskChanged } from '../realtime/task-realtime.publisher.js';
+import { createNotificationsForRecipients } from './notification.service.js';
+import { publishNotificationsCreated } from '../realtime/notification-realtime.publisher.js';
 import type {
   TaskChangedField,
   TaskChangedKind,
@@ -526,6 +531,56 @@ function toTaskChangedSnapshot(row: TaskRealtimeRow): TaskChangedTaskSnapshot {
   };
 }
 
+async function notifyTaskMutation(params: {
+  workspaceId: string;
+  projectId: string;
+  taskId: string;
+  actorUserId: string;
+  kind: 'TASK_UPDATED' | 'TASK_MOVED' | 'TASK_ARCHIVED' | 'TASK_RESTORED';
+  taskKey: string;
+  updatedAtIso: string;
+  assignmentRecipientUserId?: string | null;
+}): Promise<void> {
+  const inputs = [] as Parameters<typeof createNotificationsForRecipients>[0];
+
+  if (params.assignmentRecipientUserId && params.assignmentRecipientUserId !== params.actorUserId) {
+    inputs.push({
+      recipientUserId: params.assignmentRecipientUserId,
+      actorUserId: params.actorUserId,
+      type: 'TASK_ASSIGNED',
+      workspaceId: params.workspaceId,
+      projectId: params.projectId,
+      taskId: params.taskId,
+      dedupeKey: `task-assigned:${params.taskId}:${params.assignmentRecipientUserId}:${params.updatedAtIso}`,
+      payload: { taskKey: params.taskKey, kind: params.kind },
+    });
+  }
+
+  const watcherRecipientIds = await listEligibleTaskWatcherRecipientIds(
+    params.workspaceId,
+    params.projectId,
+    params.taskId,
+  );
+  for (const recipientUserId of watcherRecipientIds) {
+    if (recipientUserId === params.actorUserId) continue;
+    // Avoid double notification when the same user is the newly assigned recipient.
+    if (recipientUserId === params.assignmentRecipientUserId) continue;
+    inputs.push({
+      recipientUserId,
+      actorUserId: params.actorUserId,
+      type: 'TASK_WATCHED_UPDATE',
+      workspaceId: params.workspaceId,
+      projectId: params.projectId,
+      taskId: params.taskId,
+      dedupeKey: `task-watched:${params.taskId}:${recipientUserId}:${params.kind}:${params.updatedAtIso}`,
+      payload: { taskKey: params.taskKey, kind: params.kind },
+    });
+  }
+
+  const notifications = await createNotificationsForRecipients(inputs);
+  await publishNotificationsCreated(notifications);
+}
+
 async function publishCommittedTaskChange(params: {
   workspaceId: string;
   projectId: string;
@@ -681,6 +736,24 @@ export async function createTask(
         actorUserId,
         kind: 'TASK_CREATED',
       });
+
+      if (row.assigneeId && row.assigneeId !== actorUserId) {
+        const notifications = await createNotificationsForRecipients([
+          {
+            recipientUserId: row.assigneeId,
+            actorUserId,
+            type: 'TASK_ASSIGNED',
+            workspaceId,
+            projectId,
+            taskId: row.id,
+            dedupeKey: `task-assigned:${row.id}:${row.assigneeId}:${row.updatedAt.toISOString()}`,
+            payload: {
+              taskKey: row.key,
+            },
+          },
+        ]);
+        await publishNotificationsCreated(notifications);
+      }
 
       return {
         task: toDto(row, { total: 0, completed: 0 }, 0, { watcherCount: 0, isWatching: false }),
@@ -942,6 +1015,29 @@ export async function updateTask(
     kind: 'TASK_UPDATED',
   });
 
+  const updatedTask = await prisma.task.findFirst({
+    where: { id: taskId, projectId, workspaceId },
+    select: { id: true, key: true, updatedAt: true, assigneeId: true },
+  });
+  if (updatedTask) {
+    const assignmentRecipientUserId =
+      input.assigneeId !== undefined &&
+      input.assigneeId !== current.assigneeId &&
+      input.assigneeId !== null
+        ? input.assigneeId
+        : null;
+    await notifyTaskMutation({
+      workspaceId,
+      projectId,
+      taskId,
+      actorUserId,
+      kind: 'TASK_UPDATED',
+      taskKey: updatedTask.key,
+      updatedAtIso: updatedTask.updatedAt.toISOString(),
+      assignmentRecipientUserId,
+    });
+  }
+
   return toTaskResult(taskId, projectId, actorUserId);
 }
 
@@ -1080,6 +1176,22 @@ export async function moveTask(
     kind: 'TASK_MOVED',
   });
 
+  const movedTask = await prisma.task.findFirst({
+    where: { id: taskId, projectId, workspaceId },
+    select: { id: true, key: true, updatedAt: true },
+  });
+  if (movedTask) {
+    await notifyTaskMutation({
+      workspaceId,
+      projectId,
+      taskId,
+      actorUserId,
+      kind: 'TASK_MOVED',
+      taskKey: movedTask.key,
+      updatedAtIso: movedTask.updatedAt.toISOString(),
+    });
+  }
+
   return toTaskResult(taskId, projectId, actorUserId);
 }
 
@@ -1136,13 +1248,29 @@ async function setArchived(
   });
 
   if (changed) {
+    const kind = archived ? 'TASK_ARCHIVED' : 'TASK_RESTORED';
     await publishCommittedTaskChange({
       workspaceId,
       projectId,
       taskId,
       actorUserId,
-      kind: archived ? 'TASK_ARCHIVED' : 'TASK_RESTORED',
+      kind,
     });
+    const changedTask = await prisma.task.findFirst({
+      where: { id: taskId, projectId, workspaceId },
+      select: { id: true, key: true, updatedAt: true },
+    });
+    if (changedTask) {
+      await notifyTaskMutation({
+        workspaceId,
+        projectId,
+        taskId,
+        actorUserId,
+        kind,
+        taskKey: changedTask.key,
+        updatedAtIso: changedTask.updatedAt.toISOString(),
+      });
+    }
   }
 
   return toTaskResult(taskId, projectId, actorUserId);

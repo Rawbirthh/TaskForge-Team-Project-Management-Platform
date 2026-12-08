@@ -50,6 +50,8 @@ model User {
   uploadedTaskAttachments      TaskAttachment[]      @relation("TaskAttachmentUploader")
   taskActivitiesActed          TaskActivity[]        @relation("TaskActivityActor")
   taskWatchers                 TaskWatcher[]
+  notificationsReceived        Notification[]        @relation("NotificationRecipient")
+  notificationsActed           Notification[]        @relation("NotificationActor")
 
   @@map("users")
 }
@@ -103,6 +105,7 @@ model Workspace {
   taskAttachments TaskAttachment[]
   taskActivities TaskActivity[]
   taskWatchers   TaskWatcher[]
+  notifications  Notification[]
 
   @@map("workspaces")
 }
@@ -186,6 +189,7 @@ model WorkspaceInvitation {
   workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   invitedBy    User      @relation("WorkspaceInvitationsSent", fields: [invitedByUserId], references: [id], onDelete: Cascade)
   acceptedUser User?     @relation("WorkspaceInvitationsAccepted", fields: [acceptedUserId], references: [id], onDelete: SetNull)
+  notifications Notification[]
 
   @@index([workspaceId, email])
   @@index([workspaceId, createdAt])
@@ -243,6 +247,7 @@ model Project {
   taskAttachments     TaskAttachment[]
   taskActivities      TaskActivity[]
   taskWatchers        TaskWatcher[]
+  notifications       Notification[]
 
   @@unique([id, workspaceId])
   @@unique([workspaceId, key])
@@ -379,6 +384,7 @@ model Task {
   attachments TaskAttachment[]
   activities TaskActivity[]
   watchers   TaskWatcher[]
+  notifications Notification[]
 
   @@unique([projectId, key])
   @@unique([id, projectId])
@@ -413,6 +419,7 @@ model TaskComment {
   deletedBy User?     @relation("TaskCommentDeletedBy", fields: [deletedByUserId], references: [id], onDelete: Restrict)
   mentions  TaskCommentMention[]
   reactions TaskCommentReaction[]
+  notifications Notification[]
 
   @@index([taskId, createdAt, id])
   @@index([projectId, createdAt])
@@ -549,4 +556,46 @@ model TaskAttachment {
   @@index([workspaceId, createdAt])
   @@index([uploadedByUserId])
   @@map("task_attachments")
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_MENTION
+  WORKSPACE_INVITATION
+  TASK_WATCHED_UPDATE
+  ACCESS_CHANGED
+
+  @@map("notification_type")
+}
+
+model Notification {
+  id              String           @id @default(cuid())
+  recipientUserId String           @map("recipient_user_id")
+  actorUserId     String?          @map("actor_user_id")
+  type            NotificationType
+  workspaceId     String?          @map("workspace_id")
+  projectId       String?          @map("project_id")
+  taskId          String?          @map("task_id")
+  commentId       String?          @map("comment_id")
+  invitationId    String?          @map("invitation_id")
+  dedupeKey       String?          @map("dedupe_key") @db.VarChar(255)
+  payload         Json
+  readAt          DateTime?        @map("read_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  recipient  User                 @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  actor      User?                @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  workspace  Workspace?           @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  project    Project?             @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  task       Task?                @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  comment    TaskComment?         @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  invitation WorkspaceInvitation? @relation(fields: [invitationId], references: [id], onDelete: SetNull)
+
+  @@unique([recipientUserId, dedupeKey])
+  @@index([recipientUserId, createdAt, id])
+  @@index([recipientUserId, readAt, createdAt, id])
+  @@index([workspaceId])
+  @@index([projectId])
+  @@index([taskId])
+  @@map("notifications")
 }

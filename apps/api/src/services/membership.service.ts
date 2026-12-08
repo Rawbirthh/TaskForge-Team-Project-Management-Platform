@@ -9,6 +9,8 @@ import {
   isLastOwnerProtected,
 } from '../policies/workspace.policy.js';
 import { evictRealtimeUserFromWorkspace } from '../realtime/realtime-eviction.js';
+import { createNotificationsForRecipients } from './notification.service.js';
+import { publishNotificationsCreated } from '../realtime/notification-realtime.publisher.js';
 
 export interface MembershipSummary {
   id: string;
@@ -222,6 +224,34 @@ export async function updateMember(
     evictRealtimeUserFromWorkspace(updated.userId, workspaceId);
   }
 
+  const shouldNotifyAccessChange =
+    updated.userId !== actorUserId && (input.status === 'SUSPENDED' || input.role !== undefined);
+  if (shouldNotifyAccessChange) {
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { name: true },
+    });
+    const changeKind = input.status === 'SUSPENDED' ? 'SUSPENDED' : 'ROLE_CHANGED';
+    const dedupeKey = `access-changed:workspace:${workspaceId}:${updated.userId}:${changeKind}:${updated.updatedAt.toISOString()}`;
+    const notifications = await createNotificationsForRecipients([
+      {
+        recipientUserId: updated.userId,
+        actorUserId,
+        type: 'ACCESS_CHANGED',
+        workspaceId,
+        dedupeKey,
+        payload: {
+          scope: 'workspace',
+          change: changeKind,
+          workspaceName: workspace?.name ?? null,
+          role: updated.role,
+          status: updated.status,
+        },
+      },
+    ]);
+    await publishNotificationsCreated(notifications);
+  }
+
   return updated;
 }
 
@@ -273,5 +303,26 @@ export async function removeMember(
 
   if (removedUserId) {
     evictRealtimeUserFromWorkspace(removedUserId, workspaceId);
+    if (removedUserId !== actorUserId) {
+      const workspace = await prisma.workspace.findUnique({
+        where: { id: workspaceId },
+        select: { name: true },
+      });
+      const notifications = await createNotificationsForRecipients([
+        {
+          recipientUserId: removedUserId,
+          actorUserId,
+          type: 'ACCESS_CHANGED',
+          workspaceId,
+          dedupeKey: `access-changed:workspace:${workspaceId}:${removedUserId}:REMOVED:${new Date().toISOString()}`,
+          payload: {
+            scope: 'workspace',
+            change: 'REMOVED',
+            workspaceName: workspace?.name ?? null,
+          },
+        },
+      ]);
+      await publishNotificationsCreated(notifications);
+    }
   }
 }

@@ -73,6 +73,30 @@ export interface ProjectPresencePayload {
   occurredAt: string;
 }
 
+export interface NotificationCreatedPayload {
+  v: 1;
+  notificationId: string;
+  recipientUserId: string;
+  type:
+    | 'TASK_ASSIGNED'
+    | 'TASK_MENTION'
+    | 'WORKSPACE_INVITATION'
+    | 'TASK_WATCHED_UPDATE'
+    | 'ACCESS_CHANGED';
+  createdAt: string;
+  workspaceId?: string;
+  projectId?: string;
+  taskId?: string;
+  commentId?: string;
+  invitationId?: string;
+}
+
+export interface NotificationUnreadCountPayload {
+  v: 1;
+  recipientUserId: string;
+  unreadCount: number;
+}
+
 export interface WorkspaceRoomData {
   workspaceId: string;
 }
@@ -89,6 +113,8 @@ export interface RealtimeServerToClientEvents {
   'task:changed': (payload: TaskChangedPayload) => void;
   'comment:changed': (payload: CommentChangedPayload) => void;
   'presence:updated': (payload: ProjectPresencePayload) => void;
+  'notification:created': (payload: NotificationCreatedPayload) => void;
+  'notification:unread-count': (payload: NotificationUnreadCountPayload) => void;
 }
 
 export interface RealtimeClientToServerEvents {

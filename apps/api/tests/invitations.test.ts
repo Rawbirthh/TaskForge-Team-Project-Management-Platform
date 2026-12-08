@@ -9,6 +9,7 @@ async function cleanup(): Promise<void> {
   await prisma.workspaceInvitation.deleteMany();
   await prisma.workspaceMembership.deleteMany();
   await prisma.workspace.deleteMany();
+  await prisma.notification.deleteMany();
   await prisma.session.deleteMany();
   await prisma.passwordResetToken.deleteMany();
   await prisma.emailVerificationToken.deleteMany();

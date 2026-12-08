@@ -1,7 +1,17 @@
 import type { LucideIcon } from 'lucide-react';
-import { ChevronDown, FolderKanban, LayoutDashboard, ListTodo, Menu, Settings } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import {
+  Bell,
+  CheckCheck,
+  ChevronDown,
+  FolderKanban,
+  LayoutDashboard,
+  ListTodo,
+  Menu,
+  Settings,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '@/features/auth/auth-context';
 import { Brand } from '@/components/brand';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +25,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  getUnreadNotificationCount,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '@/features/notifications/notification-api';
+import { useNotificationRealtime } from '@/features/notifications/use-notification-realtime';
+import type { NotificationItem } from '@/types/notification';
 import { cn } from '@/lib/cn';
 
 interface NavItem {
@@ -32,10 +50,119 @@ const navItems: NavItem[] = [
   { label: 'Settings', icon: Settings, soon: true },
 ];
 
+function notificationText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+function notificationMessage(item: NotificationItem): string {
+  const actor = item.actor?.displayName ?? 'Someone';
+  const p = item.payload ?? {};
+  const workspaceName = notificationText(p.workspaceName);
+  const projectName = notificationText(p.projectName);
+  const role = notificationText(p.role);
+  const previousRole = notificationText(p.previousRole);
+  const scope = notificationText(p.scope);
+  const change = notificationText(p.change);
+
+  switch (item.type) {
+    case 'TASK_ASSIGNED':
+      return `${actor} assigned you a task${notificationText(p.taskKey) ? ` (${notificationText(p.taskKey)})` : ''}.`;
+    case 'TASK_MENTION':
+      return `${actor} mentioned you in a task comment.`;
+    case 'WORKSPACE_INVITATION':
+      return `${actor} invited you to workspace${workspaceName ? ` "${workspaceName}"` : ''}.`;
+    case 'TASK_WATCHED_UPDATE': {
+      const kind = notificationText(p.kind);
+      const action =
+        kind === 'TASK_MOVED'
+          ? 'moved'
+          : kind === 'TASK_ARCHIVED'
+            ? 'archived'
+            : kind === 'TASK_RESTORED'
+              ? 'restored'
+              : 'updated';
+      return `${actor} ${action} a task you watch${notificationText(p.taskKey) ? ` (${notificationText(p.taskKey)})` : ''}.`;
+    }
+    case 'ACCESS_CHANGED': {
+      if (scope === 'project') {
+        const target = projectName ? `project "${projectName}"` : 'a project';
+        if (change === 'ADDED')
+          return `${actor} added you to ${target}${role ? ` as ${role}` : ''}.`;
+        if (change === 'REMOVED') return `${actor} removed you from ${target}.`;
+        if (change === 'ROLE_CHANGED')
+          return `${actor} changed your role in ${target}${role ? ` to ${role}` : ''}${previousRole ? ` (was ${previousRole})` : ''}.`;
+        return `${actor} changed your access in ${target}.`;
+      }
+      const target = workspaceName ? `workspace "${workspaceName}"` : 'a workspace';
+      if (change === 'SUSPENDED') return `${actor} suspended your membership in ${target}.`;
+      if (change === 'REMOVED') return `${actor} removed you from ${target}.`;
+      if (change === 'ROLE_CHANGED')
+        return `${actor} changed your role in ${target}${role ? ` to ${role}` : ''}.`;
+      return `${actor} changed your access in ${target}.`;
+    }
+    default:
+      return `${actor} sent you a notification.`;
+  }
+}
+
+function notificationLink(item: NotificationItem): string {
+  if (item.projectId && item.taskId) return `/app/projects/${item.projectId}/tasks/${item.taskId}`;
+  if (item.type === 'WORKSPACE_INVITATION') return '/accept-invitation';
+  if (item.projectId) return `/app/projects/${item.projectId}`;
+  return '/app';
+}
+
+function formatNotificationTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString();
+}
+
 export function AppShell() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [isNavOpen, setIsNavOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const notificationsRef = useRef<HTMLDivElement | null>(null);
+
+  useNotificationRealtime(true);
+  const unreadQuery = useQuery({
+    queryKey: ['notifications', 'unread-count'],
+    queryFn: getUnreadNotificationCount,
+    refetchInterval: 30_000,
+  });
+  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
+
+  const notificationsQuery = useInfiniteQuery({
+    queryKey: ['notifications', { unreadOnly: false, limit: 10, panel: true }],
+    queryFn: ({ pageParam }) =>
+      listNotifications({
+        limit: 10,
+        unreadOnly: false,
+        ...(pageParam ? { cursor: pageParam } : {}),
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined,
+    enabled: isNotificationsOpen,
+  });
+
+  const markReadMutation = useMutation({
+    mutationFn: (notificationId: string) => markNotificationRead(notificationId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    },
+  });
+
+  const markAllMutation = useMutation({
+    mutationFn: () => markAllNotificationsRead(),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    },
+  });
+
+  const notificationItems = notificationsQuery.data?.pages.flatMap((page) => page.items) ?? [];
 
   async function handleSignOut() {
     await logout();
@@ -56,6 +183,28 @@ export function AppShell() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isNavOpen]);
+
+  useEffect(() => {
+    if (!isNotificationsOpen) return;
+
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (!notificationsRef.current?.contains(target)) {
+        setIsNotificationsOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsNotificationsOpen(false);
+    };
+
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isNotificationsOpen]);
 
   return (
     <div className="min-h-dvh bg-canvas">
@@ -156,30 +305,169 @@ export function AppShell() {
 
             <WorkspaceSwitcher />
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="gap-2 px-2">
-                  <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-brand to-brand-strong text-xs font-semibold text-white ring-1 ring-white/10">
-                    TF
-                  </span>
-                  <span className="hidden text-sm font-medium sm:inline">Account</span>
-                  <ChevronDown className="size-4 text-muted" aria-hidden="true" />
+            <div className="ml-auto flex items-center gap-2">
+              <div className="relative" ref={notificationsRef}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={
+                    unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
+                  }
+                  aria-haspopup="dialog"
+                  aria-expanded={isNotificationsOpen}
+                  onClick={() => setIsNotificationsOpen((open) => !open)}
+                  className="relative"
+                >
+                  <Bell className="size-5" aria-hidden="true" />
+                  {unreadCount > 0 ? (
+                    <span className="absolute -top-0.5 -right-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] leading-4 font-semibold text-white">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  ) : null}
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>{user?.displayName ?? 'Account'}</DropdownMenuLabel>
-                {user?.email ? (
-                  <DropdownMenuItem disabled className="text-muted">
-                    {user.email}
-                  </DropdownMenuItem>
+
+                {isNotificationsOpen ? (
+                  <div
+                    role="dialog"
+                    aria-label="Notifications"
+                    className="absolute top-full right-0 z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface shadow-xl"
+                  >
+                    <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+                      <div>
+                        <p className="text-sm font-semibold text-ink">Notifications</p>
+                        <p className="text-xs text-muted">
+                          {unreadCount === 0 ? 'All caught up' : `${unreadCount} unread`}
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2 text-xs"
+                        onClick={() => markAllMutation.mutate()}
+                        disabled={markAllMutation.isPending || unreadCount === 0}
+                      >
+                        <CheckCheck className="size-3.5" aria-hidden="true" />
+                        Mark all read
+                      </Button>
+                    </div>
+                    <div className="max-h-[min(28rem,70vh)] overflow-y-auto p-2">
+                      {notificationsQuery.isLoading ? (
+                        <p className="px-2 py-6 text-center text-sm text-muted">Loading...</p>
+                      ) : notificationsQuery.isError ? (
+                        <div className="space-y-2 px-2 py-4 text-center">
+                          <p className="text-sm text-danger">Could not load notifications.</p>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void notificationsQuery.refetch()}
+                          >
+                            Retry
+                          </Button>
+                        </div>
+                      ) : notificationItems.length === 0 ? (
+                        <p className="px-2 py-6 text-center text-sm text-muted">
+                          No notifications yet.
+                        </p>
+                      ) : (
+                        <ul className="space-y-1" aria-label="Notifications list">
+                          {notificationItems.map((item) => {
+                            const isUnread = !item.readAt;
+                            return (
+                              <li key={item.id}>
+                                <div
+                                  className={cn(
+                                    'rounded-lg px-3 py-2 transition-colors hover:bg-surface-muted/70',
+                                    isUnread && 'bg-brand/5',
+                                  )}
+                                >
+                                  <div className="flex items-start gap-2">
+                                    <span
+                                      className={cn(
+                                        'mt-1.5 size-2 shrink-0 rounded-full',
+                                        isUnread ? 'bg-brand' : 'bg-transparent',
+                                      )}
+                                      aria-hidden="true"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <Link
+                                        to={notificationLink(item)}
+                                        className="block text-sm text-ink hover:underline"
+                                        onClick={() => {
+                                          if (isUnread) markReadMutation.mutate(item.id);
+                                          setIsNotificationsOpen(false);
+                                        }}
+                                      >
+                                        <span className={cn(isUnread && 'font-medium')}>
+                                          {notificationMessage(item)}
+                                        </span>
+                                      </Link>
+                                      <div className="mt-1 flex items-center justify-between gap-2">
+                                        <span className="text-[11px] text-muted">
+                                          {formatNotificationTime(item.createdAt)}
+                                        </span>
+                                        {isUnread ? (
+                                          <button
+                                            type="button"
+                                            className="text-[11px] font-medium text-brand hover:underline"
+                                            onClick={() => markReadMutation.mutate(item.id)}
+                                          >
+                                            Mark read
+                                          </button>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                    {notificationsQuery.hasNextPage ? (
+                      <div className="border-t border-line p-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="w-full"
+                          onClick={() => void notificationsQuery.fetchNextPage()}
+                          disabled={notificationsQuery.isFetchingNextPage}
+                        >
+                          {notificationsQuery.isFetchingNextPage ? 'Loading...' : 'Load more'}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => void navigate('/app/profile')}>
-                  Profile & security
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void handleSignOut()}>Sign out</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              </div>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" className="gap-2 px-2">
+                    <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-brand to-brand-strong text-xs font-semibold text-white ring-1 ring-white/10">
+                      TF
+                    </span>
+                    <span className="hidden text-sm font-medium sm:inline">Account</span>
+                    <ChevronDown className="size-4 text-muted" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>{user?.displayName ?? 'Account'}</DropdownMenuLabel>
+                  {user?.email ? (
+                    <DropdownMenuItem disabled className="text-muted">
+                      {user.email}
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => void navigate('/app/profile')}>
+                    Profile & security
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void handleSignOut()}>
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </header>
 
           <main id="main-content" className="min-w-0 flex-1">

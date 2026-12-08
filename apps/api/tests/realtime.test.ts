@@ -18,6 +18,7 @@ type Ack<T> = { ok: true; data: T } | { ok: false; error: { code: string; messag
 async function cleanup(): Promise<void> {
   await prisma.taskAttachment.deleteMany();
   await prisma.taskActivity.deleteMany();
+  await prisma.notification.deleteMany();
   await prisma.taskWatcher.deleteMany();
   await prisma.taskCommentMention.deleteMany();
   await prisma.taskCommentReaction.deleteMany();

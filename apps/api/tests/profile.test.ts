@@ -8,6 +8,7 @@ const app = createApp();
 
 async function cleanup(): Promise<void> {
   await prisma.emailChangeToken.deleteMany();
+  await prisma.notification.deleteMany();
   await prisma.session.deleteMany();
   await prisma.passwordResetToken.deleteMany();
   await prisma.emailVerificationToken.deleteMany();

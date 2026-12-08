@@ -6,6 +6,7 @@ import { prisma } from '../src/lib/prisma.js';
 const app = createApp();
 
 async function cleanup(): Promise<void> {
+  await prisma.notification.deleteMany();
   await prisma.session.deleteMany();
   await prisma.passwordResetToken.deleteMany();
   await prisma.emailVerificationToken.deleteMany();

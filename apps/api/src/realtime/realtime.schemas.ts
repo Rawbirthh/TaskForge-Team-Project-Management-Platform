@@ -110,3 +110,30 @@ export const taskChangedPayloadSchema = z.object({
   }),
   changedFields: z.array(taskChangedFieldSchema).optional(),
 });
+
+export const notificationTypeSchema = z.enum([
+  'TASK_ASSIGNED',
+  'TASK_MENTION',
+  'WORKSPACE_INVITATION',
+  'TASK_WATCHED_UPDATE',
+  'ACCESS_CHANGED',
+]);
+
+export const notificationCreatedPayloadSchema = z.object({
+  v: z.literal(1),
+  notificationId: z.string().min(1).max(64),
+  recipientUserId: z.string().cuid(),
+  type: notificationTypeSchema,
+  createdAt: z.string().datetime(),
+  workspaceId: z.string().cuid().optional(),
+  projectId: z.string().cuid().optional(),
+  taskId: z.string().cuid().optional(),
+  commentId: z.string().cuid().optional(),
+  invitationId: z.string().cuid().optional(),
+});
+
+export const notificationUnreadCountPayloadSchema = z.object({
+  v: z.literal(1),
+  recipientUserId: z.string().cuid(),
+  unreadCount: z.number().int().min(0),
+});
