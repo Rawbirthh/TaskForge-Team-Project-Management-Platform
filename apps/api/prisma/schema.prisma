@@ -54,6 +54,7 @@ model User {
   notificationsActed           Notification[]        @relation("NotificationActor")
   notificationPreference       UserNotificationPreference?
   taskDueDateReminders         TaskDueDateReminder[] @relation("TaskDueDateReminderRecipient")
+  savedViews                   SavedView[]
 
   @@map("users")
 }
@@ -109,6 +110,7 @@ model Workspace {
   taskWatchers   TaskWatcher[]
   notifications  Notification[]
   taskDueDateReminders TaskDueDateReminder[]
+  savedViews           SavedView[]
 
   @@map("workspaces")
 }
@@ -713,3 +715,34 @@ model TaskDueDateReminder {
   @@index([workspaceId, projectId])
   @@map("task_due_date_reminders")
 }
+
+enum SavedViewSurface {
+  TASK_LIST
+  WORKSPACE_SEARCH
+
+  @@map("saved_view_surface")
+}
+
+model SavedView {
+  id             String           @id @default(cuid())
+  workspaceId    String           @map("workspace_id")
+  ownerUserId    String           @map("owner_user_id")
+  surface        SavedViewSurface
+  name           String           @db.VarChar(60)
+  normalizedName String           @map("normalized_name") @db.VarChar(60)
+  config         Json
+  position       Int              @default(0)
+  schemaVersion  Int              @default(1) @map("schema_version")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  owner     User      @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, ownerUserId, surface, normalizedName], map: "saved_views_owner_surface_name_uq")
+  @@index([workspaceId, ownerUserId, surface, position, createdAt], map: "saved_views_owner_surface_order_idx")
+  @@index([ownerUserId], map: "saved_views_owner_idx")
+  @@map("saved_views")
+}
+
+

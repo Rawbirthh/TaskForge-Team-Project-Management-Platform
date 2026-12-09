@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useSelectedWorkspace } from '@/features/workspaces/selected-workspace-context';
 import { getProject } from '@/features/projects/project-api';
@@ -15,6 +15,11 @@ import {
 import { useProjectTaskRealtime } from '@/features/projects/use-project-task-realtime';
 import { ProjectPresence } from '@/components/projects/project-presence';
 import { TaskListFilters } from '@/components/tasks/task-list-filters';
+import { SavedViewsBar } from '@/components/saved-views/saved-views-bar';
+import {
+  taskListConfigToSearchParams,
+  taskListStateToConfig,
+} from '@/features/saved-views/saved-view-query';
 import { TaskListTable } from '@/components/tasks/task-list-table';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Button } from '@/components/ui/button';
@@ -25,6 +30,7 @@ import type { TaskListFilters as TaskListFiltersInput, TaskListSort } from '@/ty
 export function TaskListPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { selectedWorkspaceId, setSelectedWorkspaceId } = useSelectedWorkspace();
 
   // A workspaceId in the URL makes deep links reliable; selection remains navigation state.
@@ -198,6 +204,21 @@ export function TaskListPage() {
           <CardTitle>Filters</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
+          {workspaceId && projectId ? (
+            <SavedViewsBar
+              workspaceId={workspaceId}
+              surface="TASK_LIST"
+              canSave
+              currentConfig={taskListStateToConfig(projectId, state)}
+              onApply={(view) => {
+                if (view.surface !== 'TASK_LIST' || view.config.schemaVersion !== 1) return;
+                if (!('projectId' in view.config) || typeof view.config.projectId !== 'string')
+                  return;
+                const params = taskListConfigToSearchParams(view.config, workspaceId);
+                void navigate(`/app/projects/${view.config.projectId}/tasks?${params.toString()}`);
+              }}
+            />
+          ) : null}
           <TaskListFilters
             state={state}
             statuses={statusesQuery.data?.items ?? []}

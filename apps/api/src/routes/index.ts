@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { env } from '../config/env.js';
 import { healthRouter } from './health.routes.js';
 import { authRouter } from './auth.routes.js';
@@ -14,6 +14,7 @@ import { invitationsRouter } from './invitations.routes.js';
 import { notificationsRouter } from './notifications.routes.js';
 import { searchRouter } from './search.routes.js';
 import { myWorkRouter } from './my-work.routes.js';
+import { savedViewsRouter } from './saved-views.routes.js';
 import { requireAuth } from '../middleware/auth.js';
 import { authController } from '../controllers/auth.controller.js';
 
@@ -44,6 +45,7 @@ apiRouter.use('/workspaces/:workspaceId/projects/:projectId/labels', projectLabe
 apiRouter.use('/workspaces/:workspaceId/projects', projectsRouter);
 apiRouter.use('/workspaces/:workspaceId/search', searchRouter);
 apiRouter.use('/workspaces/:workspaceId/me', myWorkRouter);
+apiRouter.use('/workspaces/:workspaceId/saved-views', savedViewsRouter);
 apiRouter.use('/workspaces', workspacesRouter);
 apiRouter.use('/invitations', invitationsRouter);
 apiRouter.use('/notifications', notificationsRouter);

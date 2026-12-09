@@ -7,6 +7,11 @@ import { listProjects } from '@/features/projects/project-api';
 import { listWorkflowStatuses } from '@/features/projects/workflow-status-api';
 import { listProjectLabels } from '@/features/projects/project-label-api';
 import { searchWorkspace } from '@/features/search/search-api';
+import { SavedViewsBar } from '@/components/saved-views/saved-views-bar';
+import {
+  searchConfigToSearchParams,
+  searchParamsToSavedConfig,
+} from '@/features/saved-views/saved-view-query';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -191,6 +196,17 @@ export function SearchPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <SavedViewsBar
+            workspaceId={workspaceId}
+            surface="WORKSPACE_SEARCH"
+            canSave={Boolean(workspaceId)}
+            currentConfig={searchParamsToSavedConfig(searchParams)}
+            onApply={(view) => {
+              if (view.surface !== 'WORKSPACE_SEARCH' || view.config.schemaVersion !== 1) return;
+              const next = searchConfigToSearchParams(view.config);
+              setSearchParams(next);
+            }}
+          />
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <div className="xl:col-span-2">
               <label
