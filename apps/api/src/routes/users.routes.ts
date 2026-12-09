@@ -13,3 +13,13 @@ usersRouter.get('/me/sessions', requireAuth, ...profileController.listSessions);
 usersRouter.delete('/me/sessions/:sessionId', requireAuth, ...profileController.revokeSession);
 usersRouter.post('/me/deactivate', requireAuth, ...profileController.deactivate);
 usersRouter.post('/me/delete-request', requireAuth, ...profileController.deleteRequest);
+usersRouter.get(
+  '/me/notification-preferences',
+  requireAuth,
+  ...profileController.getNotificationPreferences,
+);
+usersRouter.put(
+  '/me/notification-preferences',
+  requireAuth,
+  ...profileController.updateNotificationPreferences,
+);

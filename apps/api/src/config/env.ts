@@ -123,6 +123,20 @@ export const envSchema = z
       .enum(['true', 'false'])
       .default('true')
       .transform((value) => value === 'true'),
+
+    // Feature 30: due-date reminders and notification emails
+    REMINDERS_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    REMINDER_DISPATCH_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(15_000)
+      .max(3_600_000)
+      .default(60_000),
+    REMINDER_DISPATCH_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(100),
+    REMINDER_DEFAULT_HOUR_LOCAL: z.coerce.number().int().min(0).max(23).default(9),
   })
   .superRefine((value, ctx) => {
     if (

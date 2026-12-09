@@ -16,10 +16,15 @@ import {
   deleteRequestSchema,
   emailChangeRequestSchema,
   emailChangeVerifySchema,
+  notificationPreferencesUpdateSchema,
   profileUpdateSchema,
   sessionIdParamSchema,
   sessionListQuerySchema,
 } from '../schemas/profile.schemas.js';
+import {
+  getNotificationPreferences,
+  updateNotificationPreferences,
+} from '../services/notification-preferences.service.js';
 import { AppError } from '../errors/app-error.js';
 
 export const profileController = {
@@ -50,8 +55,44 @@ export const profileController = {
           ...(body.timeZone !== undefined ? { timeZone: body.timeZone } : {}),
           ...(body.locale !== undefined ? { locale: body.locale } : {}),
           ...(body.avatarUrl !== undefined ? { avatarUrl: body.avatarUrl } : {}),
+          ...(body.notificationPreferences !== undefined
+            ? { notificationPreferences: body.notificationPreferences }
+            : {}),
         });
         res.status(200).json({ data: { profile } });
+      } catch (error) {
+        next(error);
+      }
+    },
+  ],
+
+  getNotificationPreferences: [
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        if (!req.auth) {
+          throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required');
+        }
+        const notificationPreferences = await getNotificationPreferences(req.auth.userId);
+        res.status(200).json({ data: { notificationPreferences } });
+      } catch (error) {
+        next(error);
+      }
+    },
+  ],
+
+  updateNotificationPreferences: [
+    validate({ body: notificationPreferencesUpdateSchema }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        if (!req.auth) {
+          throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required');
+        }
+        const body = getValidated<ReturnType<typeof notificationPreferencesUpdateSchema.parse>>(
+          req,
+          'body',
+        );
+        const notificationPreferences = await updateNotificationPreferences(req.auth.userId, body);
+        res.status(200).json({ data: { notificationPreferences } });
       } catch (error) {
         next(error);
       }

@@ -10,6 +10,11 @@ import {
   disconnectRealtimeSession,
   disconnectRealtimeUser,
 } from '../realtime/realtime-eviction.js';
+import {
+  getNotificationPreferences,
+  updateNotificationPreferences,
+  type NotificationPreferencesDto,
+} from './notification-preferences.service.js';
 
 const profileSelect = {
   id: true,
@@ -39,6 +44,7 @@ export interface ProfileUser {
   deletionRequestedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  notificationPreferences: NotificationPreferencesDto;
 }
 
 export interface SessionSummary {
@@ -56,20 +62,23 @@ export interface SessionPage {
   nextCursor: string | null;
 }
 
-function toProfileUser(user: {
-  id: string;
-  email: string;
-  displayName: string;
-  timeZone: string;
-  locale: string | null;
-  avatarUrl: string | null;
-  pendingEmail: string | null;
-  emailVerifiedAt: Date | null;
-  deactivatedAt: Date | null;
-  deletionRequestedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-}): ProfileUser {
+function toProfileUser(
+  user: {
+    id: string;
+    email: string;
+    displayName: string;
+    timeZone: string;
+    locale: string | null;
+    avatarUrl: string | null;
+    pendingEmail: string | null;
+    emailVerifiedAt: Date | null;
+    deactivatedAt: Date | null;
+    deletionRequestedAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  notificationPreferences: NotificationPreferencesDto,
+): ProfileUser {
   return {
     id: user.id,
     email: user.email,
@@ -83,6 +92,7 @@ function toProfileUser(user: {
     deletionRequestedAt: user.deletionRequestedAt ? user.deletionRequestedAt.toISOString() : null,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
+    notificationPreferences,
   };
 }
 
@@ -110,7 +120,8 @@ export async function getProfile(userId: string): Promise<ProfileUser> {
   }
 
   ensureActive(user);
-  return toProfileUser(user);
+  const notificationPreferences = await getNotificationPreferences(userId);
+  return toProfileUser(user, notificationPreferences);
 }
 
 export async function updateProfile(
@@ -120,6 +131,9 @@ export async function updateProfile(
     timeZone?: string;
     locale?: string | null;
     avatarUrl?: string | null;
+    notificationPreferences?: Partial<{
+      [K in keyof NotificationPreferencesDto]: NotificationPreferencesDto[K] | undefined;
+    }>;
   },
 ): Promise<ProfileUser> {
   const user = await prisma.user.findUnique({
@@ -144,13 +158,24 @@ export async function updateProfile(
   if (input.locale !== undefined) data.locale = input.locale;
   if (input.avatarUrl !== undefined) data.avatarUrl = input.avatarUrl;
 
-  const updated = await prisma.user.update({
-    where: { id: userId },
-    data,
-    select: profileSelect,
+  const updated = await prisma.$transaction(async (tx) => {
+    const nextUser =
+      Object.keys(data).length > 0
+        ? await tx.user.update({
+            where: { id: userId },
+            data,
+            select: profileSelect,
+          })
+        : await tx.user.findUniqueOrThrow({ where: { id: userId }, select: profileSelect });
+
+    const notificationPreferences = input.notificationPreferences
+      ? await updateNotificationPreferences(userId, input.notificationPreferences, tx)
+      : await getNotificationPreferences(userId, tx);
+
+    return { nextUser, notificationPreferences };
   });
 
-  return toProfileUser(updated);
+  return toProfileUser(updated.nextUser, updated.notificationPreferences);
 }
 
 export async function requestEmailChange(userId: string, newEmail: string): Promise<void> {

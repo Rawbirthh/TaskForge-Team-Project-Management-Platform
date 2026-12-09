@@ -15,7 +15,12 @@ export async function dispatchQueueBackedOutboxOnce(
   limit = env.OUTBOX_BATCH_SIZE,
 ): Promise<number> {
   const events = await claimDueOutboxEvents({
-    types: ['INVITATION_EMAIL_SEND', 'ATTACHMENT_PENDING_CLEANUP'],
+    types: [
+      'INVITATION_EMAIL_SEND',
+      'ATTACHMENT_PENDING_CLEANUP',
+      'TASK_DUE_REMINDER_DISPATCH',
+      'NOTIFICATION_EMAIL_SEND',
+    ],
     limit,
     workerId,
     lockTimeoutMs: env.OUTBOX_LOCK_TIMEOUT_MS,
@@ -33,6 +38,22 @@ export async function dispatchQueueBackedOutboxOnce(
         });
       } else if (event.type === 'ATTACHMENT_PENDING_CLEANUP') {
         await queues.maintenance.add('attachment-pending-cleanup', event.payload, {
+          jobId: event.id,
+          attempts: env.JOB_DEFAULT_ATTEMPTS,
+          backoff: { type: 'exponential', delay: env.JOB_DEFAULT_BACKOFF_MS },
+          removeOnComplete: 1000,
+          removeOnFail: 5000,
+        });
+      } else if (event.type === 'TASK_DUE_REMINDER_DISPATCH') {
+        await queues.maintenance.add('due-date-reminder-dispatch', event.payload, {
+          jobId: event.id,
+          attempts: env.JOB_DEFAULT_ATTEMPTS,
+          backoff: { type: 'exponential', delay: env.JOB_DEFAULT_BACKOFF_MS },
+          removeOnComplete: 1000,
+          removeOnFail: 5000,
+        });
+      } else if (event.type === 'NOTIFICATION_EMAIL_SEND') {
+        await queues.email.add('notification-email-send', event.payload, {
           jobId: event.id,
           attempts: env.JOB_DEFAULT_ATTEMPTS,
           backoff: { type: 'exponential', delay: env.JOB_DEFAULT_BACKOFF_MS },

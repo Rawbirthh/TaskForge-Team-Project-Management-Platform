@@ -1,3 +1,10 @@
+export interface NotificationPreferences {
+  emailTaskAssigned: boolean;
+  emailTaskMention: boolean;
+  emailDueDateReminders: boolean;
+  inAppDueDateReminders: boolean;
+}
+
 export interface PublicUser {
   id: string;
   email: string;
@@ -10,6 +17,7 @@ export interface PublicUser {
   deactivatedAt: string | null;
   deletionRequestedAt: string | null;
   createdAt: string;
+  notificationPreferences?: NotificationPreferences;
 }
 
 export interface SessionSummary {

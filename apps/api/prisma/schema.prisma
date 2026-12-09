@@ -52,6 +52,8 @@ model User {
   taskWatchers                 TaskWatcher[]
   notificationsReceived        Notification[]        @relation("NotificationRecipient")
   notificationsActed           Notification[]        @relation("NotificationActor")
+  notificationPreference       UserNotificationPreference?
+  taskDueDateReminders         TaskDueDateReminder[] @relation("TaskDueDateReminderRecipient")
 
   @@map("users")
 }
@@ -106,6 +108,7 @@ model Workspace {
   taskActivities TaskActivity[]
   taskWatchers   TaskWatcher[]
   notifications  Notification[]
+  taskDueDateReminders TaskDueDateReminder[]
 
   @@map("workspaces")
 }
@@ -248,6 +251,7 @@ model Project {
   taskActivities      TaskActivity[]
   taskWatchers        TaskWatcher[]
   notifications       Notification[]
+  taskDueDateReminders TaskDueDateReminder[]
 
   @@unique([id, workspaceId])
   @@unique([workspaceId, key])
@@ -385,6 +389,7 @@ model Task {
   activities TaskActivity[]
   watchers   TaskWatcher[]
   notifications Notification[]
+  dueDateReminders TaskDueDateReminder[]
 
   @@unique([projectId, key])
   @@unique([id, projectId])
@@ -564,6 +569,7 @@ enum NotificationType {
   WORKSPACE_INVITATION
   TASK_WATCHED_UPDATE
   ACCESS_CHANGED
+  TASK_DUE_REMINDER
 
   @@map("notification_type")
 }
@@ -614,6 +620,8 @@ enum OutboxEventType {
   NOTIFICATION_REALTIME_FANOUT
   INVITATION_EMAIL_SEND
   ATTACHMENT_PENDING_CLEANUP
+  TASK_DUE_REMINDER_DISPATCH
+  NOTIFICATION_EMAIL_SEND
 
   @@map("outbox_event_type")
 }
@@ -641,4 +649,67 @@ model OutboxEvent {
   @@index([status, lockedAt])
   @@index([type, createdAt])
   @@map("outbox_events")
+}
+
+model UserNotificationPreference {
+  userId                 String   @id @map("user_id")
+  emailTaskAssigned      Boolean  @default(true) @map("email_task_assigned")
+  emailTaskMention       Boolean  @default(true) @map("email_task_mention")
+  emailDueDateReminders  Boolean  @default(true) @map("email_due_date_reminders")
+  inAppDueDateReminders  Boolean  @default(true) @map("in_app_due_date_reminders")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_notification_preferences")
+}
+
+enum TaskReminderKind {
+  DUE_TOMORROW
+  DUE_TODAY
+
+  @@map("task_reminder_kind")
+}
+
+enum TaskReminderStatus {
+  PENDING
+  PROCESSING
+  SENT
+  CANCELLED
+  SKIPPED
+
+  @@map("task_reminder_status")
+}
+
+model TaskDueDateReminder {
+  id              String             @id @default(cuid())
+  workspaceId     String             @map("workspace_id")
+  projectId       String             @map("project_id")
+  taskId          String             @map("task_id")
+  recipientUserId String             @map("recipient_user_id")
+  kind            TaskReminderKind
+  dueDate         DateTime           @map("due_date") @db.Date
+  scheduledFor    DateTime           @map("scheduled_for")
+  status          TaskReminderStatus @default(PENDING)
+  claimedAt       DateTime?          @map("claimed_at")
+  claimedBy       String?            @map("claimed_by") @db.VarChar(100)
+  sentAt          DateTime?          @map("sent_at")
+  cancelledAt     DateTime?          @map("cancelled_at")
+  skipReason      String?            @map("skip_reason") @db.VarChar(100)
+  dedupeKey       String             @map("dedupe_key") @db.VarChar(255)
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  recipient User      @relation("TaskDueDateReminderRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@unique([dedupeKey])
+  @@index([status, scheduledFor])
+  @@index([taskId, status])
+  @@index([recipientUserId, scheduledFor])
+  @@index([workspaceId, projectId])
+  @@map("task_due_date_reminders")
 }

@@ -11,6 +11,9 @@ import {
 } from './worker/outbox-dispatcher.js';
 import { handleInvitationEmailSend } from './jobs/handlers/invitation-email.handler.js';
 import { handleAttachmentPendingCleanup } from './jobs/handlers/attachment-cleanup.handler.js';
+import { handleNotificationEmailSend } from './jobs/handlers/notification-email-send.handler.js';
+import { handleDueDateReminderDispatch } from './jobs/handlers/due-date-reminder-dispatch.handler.js';
+import { createOutboxEvent } from './services/outbox.service.js';
 
 async function main(): Promise<void> {
   getRedisUrl(); // fail fast, safe message
@@ -26,6 +29,10 @@ async function main(): Promise<void> {
         await handleInvitationEmailSend(job.data);
         return;
       }
+      if (job.name === 'notification-email-send') {
+        await handleNotificationEmailSend(job.data);
+        return;
+      }
       throw new Error(`Unknown email job: ${job.name}`);
     },
     { connection: emailConnection, concurrency: env.WORKER_CONCURRENCY },
@@ -36,6 +43,9 @@ async function main(): Promise<void> {
     async (job) => {
       if (job.name === 'attachment-pending-cleanup') {
         return handleAttachmentPendingCleanup(job.data);
+      }
+      if (job.name === 'due-date-reminder-dispatch') {
+        return handleDueDateReminderDispatch(job.data);
       }
       throw new Error(`Unknown maintenance job: ${job.name}`);
     },
@@ -48,6 +58,31 @@ async function main(): Promise<void> {
   maintenanceWorker.on('failed', (job, err) => {
     logger.error({ jobId: job?.id, name: job?.name, err }, 'Maintenance job failed');
   });
+
+  // Feature 30: periodic due-date reminder dispatch (durable reminder rows -> notifications/emails)
+  let reminderTimer: NodeJS.Timeout | null = null;
+  if (env.REMINDERS_ENABLED) {
+    const enqueueReminderDispatch = async () => {
+      await createOutboxEvent({
+        type: 'TASK_DUE_REMINDER_DISPATCH',
+        dedupeKey: `due-reminder-dispatch:${Math.floor(Date.now() / 60000)}`,
+        payload: { v: 1, trigger: 'SCHEDULED', limit: env.REMINDER_DISPATCH_BATCH_SIZE },
+      });
+    };
+    void enqueueReminderDispatch().catch((err) =>
+      logger.error({ err }, 'Initial reminder dispatch enqueue failed'),
+    );
+    reminderTimer = setInterval(() => {
+      void enqueueReminderDispatch().catch((err) =>
+        logger.error({ err }, 'Reminder dispatch enqueue failed'),
+      );
+    }, env.REMINDER_DISPATCH_INTERVAL_MS);
+    reminderTimer.unref?.();
+    logger.info(
+      { intervalMs: env.REMINDER_DISPATCH_INTERVAL_MS },
+      'Due-date reminder dispatch scheduled',
+    );
+  }
 
   // Schedule attachment cleanup (idempotent handler). Uses interval to avoid BullMQ scheduler API drift.
   let cleanupTimer: NodeJS.Timeout | null = null;
@@ -93,6 +128,7 @@ async function main(): Promise<void> {
     logger.info({ signal }, 'Worker shutting down');
     clearInterval(timer);
     if (cleanupTimer) clearInterval(cleanupTimer);
+    if (reminderTimer) clearInterval(reminderTimer);
     await Promise.allSettled([emailWorker.close(), maintenanceWorker.close(), queues.close()]);
     await prisma
       .$disconnect()

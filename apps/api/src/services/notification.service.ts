@@ -10,7 +10,8 @@ export type NotificationTypeValue =
   | 'TASK_MENTION'
   | 'WORKSPACE_INVITATION'
   | 'TASK_WATCHED_UPDATE'
-  | 'ACCESS_CHANGED';
+  | 'ACCESS_CHANGED'
+  | 'TASK_DUE_REMINDER';
 
 export interface NotificationActorDto {
   id: string;
@@ -282,6 +283,75 @@ export async function createNotificationsForRecipients(
       },
       db,
     );
+
+    // Feature 30: selected high-value notification emails (assignment/mention).
+    const emailable = dtos.filter((d) => d.type === 'TASK_ASSIGNED' || d.type === 'TASK_MENTION');
+    if (emailable.length > 0) {
+      const recipientIds = [...new Set(emailable.map((d) => d.recipientUserId))];
+      const users = await db.user.findMany({
+        where: { id: { in: recipientIds } },
+        select: {
+          id: true,
+          email: true,
+          emailVerifiedAt: true,
+          deactivatedAt: true,
+          deletionRequestedAt: true,
+          notificationPreference: true,
+        },
+      });
+      const byId = new Map(users.map((u) => [u.id, u]));
+
+      for (const n of emailable) {
+        const user = byId.get(n.recipientUserId);
+        if (!user || user.deactivatedAt || user.deletionRequestedAt || !user.emailVerifiedAt)
+          continue;
+        const pref = user.notificationPreference;
+        const enabled =
+          n.type === 'TASK_ASSIGNED'
+            ? (pref?.emailTaskAssigned ?? true)
+            : (pref?.emailTaskMention ?? true);
+        if (!enabled) continue;
+
+        const payload = n.payload ?? {};
+        const appPath =
+          n.projectId && n.taskId
+            ? `/app/projects/${n.projectId}/tasks/${n.taskId}`
+            : n.projectId
+              ? `/app/projects/${n.projectId}`
+              : '/app';
+        await createOutboxEvent(
+          {
+            type: 'NOTIFICATION_EMAIL_SEND',
+            dedupeKey: `notification-email:${n.recipientUserId}:${n.dedupeKey ?? n.id}`,
+            payload: {
+              v: 1,
+              notificationType: n.type,
+              recipientUserId: n.recipientUserId,
+              recipientEmail: user.email,
+              workspaceId: n.workspaceId,
+              projectId: n.projectId,
+              taskId: n.taskId,
+              dedupeKey: `notification-email:${n.recipientUserId}:${n.dedupeKey ?? n.id}`,
+              templateData: {
+                ...(typeof payload.taskKey === 'string' ? { taskKey: payload.taskKey } : {}),
+                ...(typeof payload.taskTitle === 'string' ? { taskTitle: payload.taskTitle } : {}),
+                ...(typeof payload.projectName === 'string'
+                  ? { projectName: payload.projectName }
+                  : {}),
+                ...(typeof payload.workspaceName === 'string'
+                  ? { workspaceName: payload.workspaceName }
+                  : {}),
+                ...(typeof payload.actorDisplayName === 'string'
+                  ? { actorDisplayName: payload.actorDisplayName }
+                  : {}),
+                appPath,
+              },
+            },
+          },
+          db,
+        );
+      }
+    }
   }
 
   return dtos;

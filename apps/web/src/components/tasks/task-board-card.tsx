@@ -4,6 +4,8 @@ import { GripVertical } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { TASK_PRIORITY_LABELS, TASK_PRIORITY_VARIANTS } from '@/components/tasks/task-priority';
+import { dueDateStatusLabel, getDueDateStatus } from '@/lib/due-date';
+import { useOptionalAuth } from '@/features/auth/auth-context';
 import type { TaskBoardStatus, TaskListItem } from '@/types/task';
 
 interface TaskBoardCardProps {
@@ -30,6 +32,10 @@ export function TaskBoardCard({
   isPending,
   onStatusChange,
 }: TaskBoardCardProps) {
+  const auth = useOptionalAuth();
+  const tz = auth?.user?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const dueStatus = getDueDateStatus(task.dueDate, tz);
+  const dueLabel = dueDateStatusLabel(dueStatus);
   const detailHref = `/app/projects/${projectId}/tasks/${task.id}?workspaceId=${encodeURIComponent(workspaceId)}`;
   const {
     attributes,
@@ -101,7 +107,23 @@ export function TaskBoardCard({
         </div>
         <div>
           <dt className="text-muted">Due</dt>
-          <dd className="mt-0.5 text-ink">{formatDate(task.dueDate)}</dd>
+          <dd className="mt-0.5 text-ink">
+            {formatDate(task.dueDate)}
+            {dueLabel ? (
+              <span
+                className={[
+                  'ml-1 inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-medium',
+                  dueStatus === 'OVERDUE'
+                    ? 'bg-red-100 text-red-700'
+                    : dueStatus === 'DUE_TODAY'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-sky-100 text-sky-700',
+                ].join(' ')}
+              >
+                {dueLabel}
+              </span>
+            ) : null}
+          </dd>
         </div>
         {task.estimate !== null ? (
           <div>

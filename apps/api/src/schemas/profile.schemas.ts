@@ -30,19 +30,32 @@ const avatarUrlSchema = z
   .refine((value) => /^https?:\/\//.test(value), 'Invalid avatar URL')
   .nullable();
 
+const notificationPreferencesSchema = z
+  .object({
+    emailTaskAssigned: z.boolean(),
+    emailTaskMention: z.boolean(),
+    emailDueDateReminders: z.boolean(),
+    inAppDueDateReminders: z.boolean(),
+  })
+  .strict();
+
+export const notificationPreferencesUpdateSchema = notificationPreferencesSchema;
+
 export const profileUpdateSchema = z
   .object({
     displayName: z.string().trim().min(1).max(80).optional(),
     timeZone: ianaTimeZoneSchema.optional(),
     locale: localeSchema.optional(),
     avatarUrl: avatarUrlSchema.optional(),
+    notificationPreferences: notificationPreferencesSchema.partial().strict().optional(),
   })
   .refine(
     (value) =>
       value.displayName !== undefined ||
       value.timeZone !== undefined ||
       value.locale !== undefined ||
-      value.avatarUrl !== undefined,
+      value.avatarUrl !== undefined ||
+      value.notificationPreferences !== undefined,
     'At least one field is required',
   );
 
@@ -84,3 +97,6 @@ export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type DeleteRequestInput = z.infer<typeof deleteRequestSchema>;
 export type SessionIdParamInput = z.infer<typeof sessionIdParamSchema>;
 export type SessionListQueryInput = z.infer<typeof sessionListQuerySchema>;
+export type NotificationPreferencesUpdateInput = z.infer<
+  typeof notificationPreferencesUpdateSchema
+>;

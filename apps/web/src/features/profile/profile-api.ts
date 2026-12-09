@@ -1,8 +1,12 @@
 import { apiRequest } from '@/lib/api-client';
-import type { PublicUser, SessionListResponse } from '@/types/auth';
+import type { NotificationPreferences, PublicUser, SessionListResponse } from '@/types/auth';
 
 export interface ProfileResponse {
   profile: PublicUser;
+}
+
+export interface NotificationPreferencesResponse {
+  notificationPreferences: NotificationPreferences;
 }
 
 export async function getProfile(): Promise<ProfileResponse> {
@@ -14,9 +18,19 @@ export async function updateProfile(input: {
   timeZone?: string;
   locale?: string | null;
   avatarUrl?: string | null;
+  notificationPreferences?: Partial<NotificationPreferences>;
 }): Promise<ProfileResponse> {
   return apiRequest<ProfileResponse>('/users/me/profile', {
     method: 'PATCH',
+    body: input,
+  });
+}
+
+export async function updateNotificationPreferences(
+  input: NotificationPreferences,
+): Promise<NotificationPreferencesResponse> {
+  return apiRequest<NotificationPreferencesResponse>('/users/me/notification-preferences', {
+    method: 'PUT',
     body: input,
   });
 }

@@ -1,5 +1,15 @@
 import { env } from '../config/env.js';
 
+export interface NotificationEmailTemplateData {
+  taskKey?: string | undefined;
+  taskTitle?: string | undefined;
+  projectName?: string | undefined;
+  workspaceName?: string | undefined;
+  dueDate?: string | undefined;
+  actorDisplayName?: string | undefined;
+  appPath: string;
+}
+
 export interface Mailer {
   sendVerificationEmail(to: string, token: string): Promise<void>;
   sendPasswordResetEmail(to: string, token: string): Promise<void>;
@@ -10,6 +20,9 @@ export interface Mailer {
     workspaceName: string,
     inviterName: string,
   ): Promise<void>;
+  sendTaskAssignedEmail(to: string, data: NotificationEmailTemplateData): Promise<void>;
+  sendTaskMentionEmail(to: string, data: NotificationEmailTemplateData): Promise<void>;
+  sendTaskDueReminderEmail(to: string, data: NotificationEmailTemplateData): Promise<void>;
 }
 
 function verificationLink(token: string): string {
@@ -26,6 +39,23 @@ function emailChangeLink(token: string): string {
 
 function invitationLink(token: string): string {
   return `${env.APP_PUBLIC_URL}/accept-invitation?token=${encodeURIComponent(token)}`;
+}
+
+function appLink(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${env.APP_PUBLIC_URL}${normalized}`;
+}
+
+function taskLabel(data: NotificationEmailTemplateData): string {
+  const key = data.taskKey ? `[${data.taskKey}] ` : '';
+  return `${key}${data.taskTitle ?? 'a task'}`;
+}
+
+function contextLabel(data: NotificationEmailTemplateData): string {
+  const parts = [data.projectName, data.workspaceName].filter(
+    (v): v is string => typeof v === 'string' && v.trim().length > 0,
+  );
+  return parts.length > 0 ? ` (${parts.join(' / ')})` : '';
 }
 
 const consoleMailer: Mailer = {
@@ -47,6 +77,24 @@ const consoleMailer: Mailer = {
     );
     return Promise.resolve();
   },
+  sendTaskAssignedEmail: (to, data) => {
+    console.info(
+      `[mail:console] task assigned for ${to}: ${taskLabel(data)}${contextLabel(data)} ${appLink(data.appPath)}`,
+    );
+    return Promise.resolve();
+  },
+  sendTaskMentionEmail: (to, data) => {
+    console.info(
+      `[mail:console] task mention for ${to}: ${taskLabel(data)}${contextLabel(data)} ${appLink(data.appPath)}`,
+    );
+    return Promise.resolve();
+  },
+  sendTaskDueReminderEmail: (to, data) => {
+    console.info(
+      `[mail:console] due reminder for ${to}: ${taskLabel(data)} due ${data.dueDate ?? 'soon'}${contextLabel(data)} ${appLink(data.appPath)}`,
+    );
+    return Promise.resolve();
+  },
 };
 
 const disabledMailer: Mailer = {
@@ -54,6 +102,9 @@ const disabledMailer: Mailer = {
   sendPasswordResetEmail: () => Promise.resolve(),
   sendEmailChangeEmail: () => Promise.resolve(),
   sendWorkspaceInvitationEmail: () => Promise.resolve(),
+  sendTaskAssignedEmail: () => Promise.resolve(),
+  sendTaskMentionEmail: () => Promise.resolve(),
+  sendTaskDueReminderEmail: () => Promise.resolve(),
 };
 
 async function sendSmtpMail(to: string, subject: string, text: string): Promise<void> {
@@ -101,6 +152,24 @@ const smtpMailer: Mailer = {
       to,
       `You've been invited to ${workspaceName} on TaskForge`,
       `${inviterName} invited you to join the workspace "${workspaceName}" on TaskForge.\n\nAccept your invitation: ${invitationLink(token)}\n\nThis invitation expires in ${env.INVITATION_TOKEN_TTL_DAYS} days.`,
+    ),
+  sendTaskAssignedEmail: (to, data) =>
+    sendSmtpMail(
+      to,
+      `Task assigned: ${taskLabel(data)}`,
+      `${data.actorDisplayName ?? 'A teammate'} assigned you ${taskLabel(data)}${contextLabel(data)}.\n\nOpen task: ${appLink(data.appPath)}`,
+    ),
+  sendTaskMentionEmail: (to, data) =>
+    sendSmtpMail(
+      to,
+      `You were mentioned: ${taskLabel(data)}`,
+      `${data.actorDisplayName ?? 'A teammate'} mentioned you in a comment on ${taskLabel(data)}${contextLabel(data)}.\n\nOpen task: ${appLink(data.appPath)}`,
+    ),
+  sendTaskDueReminderEmail: (to, data) =>
+    sendSmtpMail(
+      to,
+      `Task due reminder: ${taskLabel(data)}`,
+      `Reminder: ${taskLabel(data)}${contextLabel(data)} is due ${data.dueDate ?? 'soon'}.\n\nOpen task: ${appLink(data.appPath)}`,
     ),
 };
 

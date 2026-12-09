@@ -23,6 +23,7 @@ import type {
 import type { BoardQueryInput } from '../schemas/board.schemas.js';
 import { ensureWorkflowStatusDefaults } from './workflow-status.service.js';
 import { recordTaskActivities, recordTaskActivity } from './task-activity.service.js';
+import { scheduleTaskDueDateReminders } from './task-reminder.service.js';
 import {
   getTaskWatcherSummary,
   listEligibleTaskWatcherRecipientIds,
@@ -724,6 +725,8 @@ export async function createTask(
           },
         });
 
+        await scheduleTaskDueDateReminders(row.id, tx);
+
         return row;
       });
 
@@ -1002,6 +1005,7 @@ export async function updateTask(
     }
 
     await recordTaskActivities(tx, events);
+    await scheduleTaskDueDateReminders(taskId, tx);
   });
 
   await publishCommittedTaskChange({
@@ -1165,6 +1169,8 @@ export async function moveTask(
     }
   });
 
+  await scheduleTaskDueDateReminders(taskId);
+
   await publishCommittedTaskChange({
     workspaceId,
     projectId,
@@ -1241,6 +1247,7 @@ async function setArchived(
       eventType: archived ? 'TASK_ARCHIVED' : 'TASK_RESTORED',
       metadata: {},
     });
+    await scheduleTaskDueDateReminders(taskId, tx);
     return true;
   });
 

@@ -17,8 +17,10 @@ import {
   requestDeletion,
   requestEmailChange,
   revokeSession,
+  updateNotificationPreferences,
   updateProfile,
 } from '@/features/profile/profile-api';
+import type { NotificationPreferences } from '@/types/auth';
 
 const timeZones = Intl.supportedValuesOf('timeZone');
 
@@ -72,6 +74,12 @@ export function ProfilePage() {
     avatarUrl: '',
   });
   const [profileDirty, setProfileDirty] = useState(false);
+  const [prefs, setPrefs] = useState<NotificationPreferences>({
+    emailTaskAssigned: true,
+    emailTaskMention: true,
+    emailDueDateReminders: true,
+    inAppDueDateReminders: true,
+  });
 
   const [email, setEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -87,6 +95,17 @@ export function ProfilePage() {
     },
     onError: (error: unknown) => {
       toast.error(error instanceof Error ? error.message : 'Update failed');
+    },
+  });
+
+  const prefsMutation = useMutation({
+    mutationFn: updateNotificationPreferences,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      toast.success('Notification preferences saved');
+    },
+    onError: (error: unknown) => {
+      toast.error(error instanceof Error ? error.message : 'Could not save preferences');
     },
   });
 
@@ -166,6 +185,9 @@ export function ProfilePage() {
         locale: profileQuery.data.locale ?? '',
         avatarUrl: profileQuery.data.avatarUrl ?? '',
       });
+    }
+    if (profileQuery.data?.notificationPreferences) {
+      setPrefs(profileQuery.data.notificationPreferences);
     }
   }, [profileQuery.data, profileDirty]);
 
@@ -276,6 +298,52 @@ export function ProfilePage() {
             </div>
             <Button type="submit" disabled={profileMutation.isPending}>
               {profileMutation.isPending ? 'Saving...' : 'Save profile'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Notification preferences</CardTitle>
+          <CardDescription>
+            Choose which high-value notifications TaskForge sends you. Due-date reminders use your
+            profile time zone ({profile.timeZone}).
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              prefsMutation.mutate(prefs);
+            }}
+          >
+            {(
+              [
+                ['emailTaskAssigned', 'Email me when a task is assigned to me'],
+                ['emailTaskMention', 'Email me when I am mentioned in a task comment'],
+                ['emailDueDateReminders', 'Email me due-date reminders'],
+                ['inAppDueDateReminders', 'Show due-date reminders in the notification center'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="flex items-center gap-3 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  checked={prefs[key]}
+                  onChange={(e) => setPrefs((prev) => ({ ...prev, [key]: e.target.checked }))}
+                  className="h-4 w-4 rounded border-line"
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+            {!profile.emailVerifiedAt ? (
+              <p className="text-xs text-muted">
+                Email reminders require a verified email address.
+              </p>
+            ) : null}
+            <Button type="submit" disabled={prefsMutation.isPending}>
+              {prefsMutation.isPending ? 'Saving...' : 'Save preferences'}
             </Button>
           </form>
         </CardContent>

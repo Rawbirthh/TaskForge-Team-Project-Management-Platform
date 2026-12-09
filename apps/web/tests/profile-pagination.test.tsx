@@ -8,6 +8,7 @@ const logoutMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({ logout: logoutMock }),
+  useOptionalAuth: () => ({ logout: logoutMock }),
 }));
 
 vi.mock('@/lib/api-client', () => ({

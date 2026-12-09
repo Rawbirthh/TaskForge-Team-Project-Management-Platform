@@ -66,6 +66,7 @@ vi.mock('@/features/projects/use-project-task-realtime', () => ({
 
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({ user: { id: 'u1', email: 'test@example.com', displayName: 'Test' } }),
+  useOptionalAuth: () => ({ user: { id: 'u1', email: 'test@example.com', displayName: 'Test' } }),
 }));
 
 const getTaskMock = vi.mocked(getTask);

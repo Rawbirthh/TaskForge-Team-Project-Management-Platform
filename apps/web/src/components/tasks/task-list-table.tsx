@@ -1,6 +1,8 @@
 import { Link } from 'react-router';
 import { TASK_PRIORITY_LABELS, TASK_PRIORITY_VARIANTS } from '@/components/tasks/task-priority';
 import { Badge } from '@/components/ui/badge';
+import { dueDateStatusLabel, getDueDateStatus } from '@/lib/due-date';
+import { useOptionalAuth } from '@/features/auth/auth-context';
 import type { TaskListItem, TaskListDirection, TaskListSort } from '@/types/task';
 
 interface SortableHeaderProps {
@@ -50,6 +52,8 @@ export function TaskListTable({
   direction,
   onSort,
 }: TaskListTableProps) {
+  const auth = useOptionalAuth();
+  const tz = auth?.user?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[900px] text-left text-sm">
@@ -147,7 +151,28 @@ export function TaskListTable({
                   </span>
                 )}
               </td>
-              <td className="px-3 py-3 text-muted">{task.dueDate ?? '—'}</td>
+              <td className="px-3 py-3 text-muted">
+                {task.dueDate ?? '—'}
+                {(() => {
+                  const status = getDueDateStatus(task.dueDate, tz);
+                  const label = dueDateStatusLabel(status);
+                  if (!label) return null;
+                  return (
+                    <span
+                      className={[
+                        'ml-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium',
+                        status === 'OVERDUE'
+                          ? 'bg-red-100 text-red-700'
+                          : status === 'DUE_TODAY'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-sky-100 text-sky-700',
+                      ].join(' ')}
+                    >
+                      {label}
+                    </span>
+                  );
+                })()}
+              </td>
               <td className="px-3 py-3 text-muted">
                 <time dateTime={task.updatedAt}>{task.updatedAt.slice(0, 10)}</time>
               </td>

@@ -3,7 +3,8 @@ export type NotificationType =
   | 'TASK_MENTION'
   | 'WORKSPACE_INVITATION'
   | 'TASK_WATCHED_UPDATE'
-  | 'ACCESS_CHANGED';
+  | 'ACCESS_CHANGED'
+  | 'TASK_DUE_REMINDER';
 
 export interface NotificationActor {
   id: string;

@@ -100,6 +100,13 @@ function notificationMessage(item: NotificationItem): string {
         return `${actor} changed your role in ${target}${role ? ` to ${role}` : ''}.`;
       return `${actor} changed your access in ${target}.`;
     }
+    case 'TASK_DUE_REMINDER': {
+      const taskKey = notificationText(p.taskKey);
+      const dueDate = notificationText(p.dueDate);
+      const kind = notificationText(p.kind);
+      const when = kind === 'DUE_TOMORROW' ? 'due tomorrow' : 'due today';
+      return `Reminder: ${taskKey ? `${taskKey} ` : 'A task '}is ${when}${dueDate ? ` (${dueDate})` : ''}.`;
+    }
     default:
       return `${actor} sent you a notification.`;
   }
