@@ -1,4 +1,4 @@
-import type { RouteObject } from 'react-router';
+﻿import type { RouteObject } from 'react-router';
 import { AppShell } from '@/components/layout/app-shell';
 import { PublicLayout } from '@/components/layout/public-layout';
 import { ProtectedRoute } from '@/components/auth/protected-route';
@@ -16,6 +16,7 @@ import { TaskBoardPage } from '@/pages/task-board-page';
 import { NotificationsPage } from '@/pages/notifications-page';
 import { SearchPage } from '@/pages/search-page';
 import { MyWorkPage } from '@/pages/my-work-page';
+import { WorkspaceAnalyticsPage } from '@/pages/workspace-analytics-page';
 import { AcceptInvitationPage } from '@/pages/accept-invitation-page';
 import { ForgotPasswordPage } from '@/pages/forgot-password-page';
 import { LandingPage } from '@/pages/landing-page';
@@ -90,6 +91,7 @@ export const routes: RouteObject[] = [
           { path: 'notifications', element: <NotificationsPage /> },
           { path: 'search', element: <SearchPage /> },
           { path: 'my-work', element: <MyWorkPage /> },
+          { path: 'analytics', element: <WorkspaceAnalyticsPage /> },
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'projects/new', element: <ProjectCreatePage /> },
           { path: 'projects/:projectId', element: <ProjectDetailPage /> },

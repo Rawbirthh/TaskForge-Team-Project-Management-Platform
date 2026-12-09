@@ -1,9 +1,10 @@
-import type { LucideIcon } from 'lucide-react';
+﻿import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
   CheckCheck,
   ChevronDown,
   FolderKanban,
+  BarChart3,
   LayoutDashboard,
   ListTodo,
   Menu,
@@ -49,6 +50,7 @@ const navItems: NavItem[] = [
   { label: 'Projects', icon: FolderKanban, to: '/app/projects' },
   { label: 'Search', icon: Search, to: '/app/search' },
   { label: 'My work', icon: ListTodo, to: '/app/my-work' },
+  { label: 'Analytics', icon: BarChart3, to: '/app/analytics' },
   { label: 'Settings', icon: Settings, soon: true },
 ];
 
@@ -294,7 +296,7 @@ export function AppShell() {
           </nav>
 
           <div className="relative border-t border-line p-4">
-            <p className="text-xs leading-5 text-subtle">TaskForge · Plan work, ship together.</p>
+            <p className="text-xs leading-5 text-subtle">TaskForge Â· Plan work, ship together.</p>
           </div>
         </aside>
 
