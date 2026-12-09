@@ -12,6 +12,7 @@ import { projectLabelsRouter } from './project-labels.routes.js';
 import { boardRouter } from './board.routes.js';
 import { invitationsRouter } from './invitations.routes.js';
 import { notificationsRouter } from './notifications.routes.js';
+import { searchRouter } from './search.routes.js';
 import { requireAuth } from '../middleware/auth.js';
 import { authController } from '../controllers/auth.controller.js';
 
@@ -40,6 +41,7 @@ apiRouter.use('/workspaces/:workspaceId/projects/:projectId/board', boardRouter)
 apiRouter.use('/workspaces/:workspaceId/projects/:projectId/tasks', tasksRouter);
 apiRouter.use('/workspaces/:workspaceId/projects/:projectId/labels', projectLabelsRouter);
 apiRouter.use('/workspaces/:workspaceId/projects', projectsRouter);
+apiRouter.use('/workspaces/:workspaceId/search', searchRouter);
 apiRouter.use('/workspaces', workspacesRouter);
 apiRouter.use('/invitations', invitationsRouter);
 apiRouter.use('/notifications', notificationsRouter);

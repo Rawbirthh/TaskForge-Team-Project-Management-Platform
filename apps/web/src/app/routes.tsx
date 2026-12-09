@@ -14,6 +14,7 @@ import { TaskDetailPage } from '@/pages/task-detail-page';
 import { TaskListPage } from '@/pages/task-list-page';
 import { TaskBoardPage } from '@/pages/task-board-page';
 import { NotificationsPage } from '@/pages/notifications-page';
+import { SearchPage } from '@/pages/search-page';
 import { AcceptInvitationPage } from '@/pages/accept-invitation-page';
 import { ForgotPasswordPage } from '@/pages/forgot-password-page';
 import { LandingPage } from '@/pages/landing-page';
@@ -86,6 +87,7 @@ export const routes: RouteObject[] = [
           { index: true, element: <DashboardPage /> },
           { path: 'profile', element: <ProfilePage /> },
           { path: 'notifications', element: <NotificationsPage /> },
+          { path: 'search', element: <SearchPage /> },
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'projects/new', element: <ProjectCreatePage /> },
           { path: 'projects/:projectId', element: <ProjectDetailPage /> },

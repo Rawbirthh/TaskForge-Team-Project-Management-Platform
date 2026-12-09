@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
-import type { ProjectStatus } from '../generated/prisma/client.js';
+import type { Prisma, ProjectStatus } from '../generated/prisma/client.js';
 import { getActiveMembership } from './membership.service.js';
 import {
   canReadProjectAccess,
@@ -73,4 +73,44 @@ export function assertProjectNotArchived(access: ProjectAccessContext): void {
   if (access.projectStatus === 'ARCHIVED') {
     throw new AppError(409, 'PROJECT_ARCHIVED', 'Archived projects cannot be edited');
   }
+}
+
+/**
+ * Workspace-scoped project visibility predicate shared by project list/search.
+ * Uses the same access rules as listProjects to avoid authorization drift.
+ * Caller must have already verified active workspace membership.
+ */
+export async function buildAccessibleProjectsWhere(
+  workspaceId: string,
+  actorUserId: string,
+  workspaceRole: WorkspaceRole,
+): Promise<Prisma.ProjectWhereInput> {
+  if (workspaceRole === 'GUEST') {
+    const memberships = await prisma.projectMembership.findMany({
+      where: { userId: actorUserId, status: 'ACTIVE', project: { workspaceId } },
+      select: { projectId: true },
+    });
+    const ids = memberships.map((m) => m.projectId);
+    return { id: { in: ids.length > 0 ? ids : ['__none__'] } };
+  }
+
+  if (workspaceRole === 'MEMBER') {
+    const memberships = await prisma.projectMembership.findMany({
+      where: { userId: actorUserId, status: 'ACTIVE', project: { workspaceId } },
+      select: { projectId: true },
+    });
+    const ids = memberships.map((m) => m.projectId);
+    const accessOr: Prisma.ProjectWhereInput[] = [{ visibility: 'WORKSPACE' }];
+    if (ids.length > 0) accessOr.push({ id: { in: ids } });
+    accessOr.push({
+      AND: [
+        { createdByUserId: actorUserId },
+        { projectMemberships: { none: { userId: actorUserId, status: 'REMOVED' } } },
+      ],
+    });
+    return { OR: accessOr };
+  }
+
+  // OWNER/ADMIN: no visibility restriction beyond workspace scope.
+  return {};
 }

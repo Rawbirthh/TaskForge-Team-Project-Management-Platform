@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import { Prisma, type ProjectStatus, type ProjectVisibility } from '../generated/prisma/client.js';
 import { getActiveMembership } from './membership.service.js';
+import { buildAccessibleProjectsWhere } from './project-access.js';
 import { defaultWorkflowStatuses } from './workflow-status.service.js';
 import {
   canManageProject,
@@ -279,38 +280,19 @@ export async function listProjects(
   query: ProjectListQueryInput,
 ): Promise<ProjectListResult> {
   const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
+  const accessWhere = await buildAccessibleProjectsWhere(
+    workspaceId,
+    actorUserId,
+    workspaceMembership.role,
+  );
 
-  const where: Prisma.ProjectWhereInput = { workspaceId };
-  if (query.status !== undefined) where.status = query.status;
-  if (query.visibility !== undefined) where.visibility = query.visibility;
+  const and: Prisma.ProjectWhereInput[] = [{ workspaceId }, accessWhere];
+  if (query.status !== undefined) and.push({ status: query.status });
+  if (query.visibility !== undefined) and.push({ visibility: query.visibility });
   if (query.q !== undefined) {
-    where.OR = [{ name: { contains: query.q } }, { key: { contains: query.q } }];
+    and.push({ OR: [{ name: { contains: query.q } }, { key: { contains: query.q } }] });
   }
-
-  if (workspaceMembership.role === 'GUEST') {
-    const memberships = await prisma.projectMembership.findMany({
-      where: { userId: actorUserId, status: 'ACTIVE', project: { workspaceId } },
-      select: { projectId: true },
-    });
-    const ids = memberships.map((m) => m.projectId);
-    where.id = { in: ids.length > 0 ? ids : ['__none__'] };
-  } else if (workspaceMembership.role === 'MEMBER') {
-    const memberships = await prisma.projectMembership.findMany({
-      where: { userId: actorUserId, status: 'ACTIVE', project: { workspaceId } },
-      select: { projectId: true },
-    });
-    const ids = memberships.map((m) => m.projectId);
-    const accessOr: Prisma.ProjectWhereInput[] = [{ visibility: 'WORKSPACE' }];
-    if (ids.length > 0) accessOr.push({ id: { in: ids } });
-    accessOr.push({
-      AND: [
-        { createdByUserId: actorUserId },
-        { projectMemberships: { none: { userId: actorUserId, status: 'REMOVED' } } },
-      ],
-    });
-    where.AND = [{ OR: accessOr }];
-  }
-  // OWNER/ADMIN: no visibility restriction.
+  const where: Prisma.ProjectWhereInput = { AND: and };
 
   const [rows, total] = await Promise.all([
     prisma.project.findMany({

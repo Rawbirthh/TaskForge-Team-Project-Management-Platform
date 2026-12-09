@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   ListTodo,
   Menu,
+  Search,
   Settings,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -46,6 +47,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'Dashboard', icon: LayoutDashboard, to: '/app', end: true },
   { label: 'Projects', icon: FolderKanban, to: '/app/projects' },
+  { label: 'Search', icon: Search, to: '/app/search' },
   { label: 'My work', icon: ListTodo, soon: true },
   { label: 'Settings', icon: Settings, soon: true },
 ];
