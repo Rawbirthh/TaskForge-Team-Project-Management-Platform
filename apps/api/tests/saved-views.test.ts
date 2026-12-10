@@ -8,6 +8,7 @@ const app = createApp();
 async function cleanup(): Promise<void> {
   await prisma.savedView.deleteMany();
   await prisma.taskLabel.deleteMany();
+  await prisma.projectMilestone.deleteMany();
   await prisma.projectLabel.deleteMany();
   await prisma.task.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();

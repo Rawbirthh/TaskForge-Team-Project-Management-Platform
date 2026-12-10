@@ -7,6 +7,7 @@ import { listTasks } from '@/features/projects/task-api';
 import { listProjectLabels } from '@/features/projects/project-label-api';
 import { listProjectMembers } from '@/features/projects/project-membership-api';
 import { listWorkflowStatuses } from '@/features/projects/workflow-status-api';
+import { listMilestones } from '@/features/projects/milestone-api';
 import {
   TASK_LIST_PAGE_SIZE,
   hasTaskListFilters,
@@ -55,6 +56,7 @@ export function TaskListPage() {
     ...(state.assigneeId ? { assigneeId: state.assigneeId } : {}),
     ...(state.priority ? { priority: state.priority } : {}),
     ...(state.labelId ? { labelId: state.labelId } : {}),
+    ...(state.milestoneId ? { milestoneId: state.milestoneId } : {}),
     ...(state.due ? { due: state.due } : {}),
     archived: state.archived,
     sort: state.sort,
@@ -97,6 +99,12 @@ export function TaskListPage() {
     enabled: Boolean(workspaceId && projectId),
   });
 
+  const milestonesQuery = useQuery({
+    queryKey: ['project-milestones', workspaceId, projectId, 'task-list-options'],
+    queryFn: () => listMilestones(workspaceId!, projectId!, { page: 1, limit: 50, status: 'ALL' }),
+    enabled: Boolean(workspaceId && projectId),
+  });
+
   function updateParams(patch: Record<string, string | undefined>) {
     const next = new URLSearchParams(searchParams);
     for (const [key, value] of Object.entries(patch)) {
@@ -113,6 +121,7 @@ export function TaskListPage() {
       assigneeId: undefined,
       priority: undefined,
       labelId: undefined,
+      milestoneId: undefined,
       due: undefined,
       archived: undefined,
       page: undefined,
@@ -224,6 +233,7 @@ export function TaskListPage() {
             statuses={statusesQuery.data?.items ?? []}
             labels={labelsQuery.data?.items ?? []}
             members={membersQuery.data?.items ?? []}
+            milestones={milestonesQuery.data?.items ?? []}
             hasFilters={hasFilters}
             onChange={updateParams}
             onReset={handleReset}

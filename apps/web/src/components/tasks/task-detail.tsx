@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -116,6 +116,15 @@ export function TaskDetail({
               {task.parent.archivedAt ? (
                 <span className="ml-2 text-warning">(archived)</span>
               ) : null}
+            </p>
+          ) : null}
+          {task.milestone ? (
+            <p className="mt-2 text-sm text-muted">
+              Milestone: <span className="font-medium text-ink">{task.milestone.name}</span>{' '}
+              <span className="text-xs">
+                ({task.milestone.status.toLowerCase()}
+                {task.milestone.targetDate ? `, target ${task.milestone.targetDate}` : ''})
+              </span>
             </p>
           ) : null}
         </div>

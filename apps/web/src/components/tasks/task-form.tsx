@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+﻿import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,6 +7,7 @@ import { listProjectLabels } from '@/features/projects/project-label-api';
 import { listProjectMembers } from '@/features/projects/project-membership-api';
 import { createTask, updateTask } from '@/features/projects/task-api';
 import { listWorkflowStatuses } from '@/features/projects/workflow-status-api';
+import { listMilestones } from '@/features/projects/milestone-api';
 import {
   getProjectErrorMessage,
   getProjectFieldErrors,
@@ -77,6 +78,7 @@ export function TaskForm({
   const [dueDate, setDueDate] = useState('');
   const [estimate, setEstimate] = useState('');
   const [labelIds, setLabelIds] = useState<string[]>([]);
+  const [milestoneId, setMilestoneId] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -102,6 +104,12 @@ export function TaskForm({
     enabled: open,
   });
 
+  const milestonesQuery = useQuery({
+    queryKey: ['project-milestones', workspaceId, projectId, { page: 1, limit: 50, status: 'ALL' }],
+    queryFn: () => listMilestones(workspaceId, projectId, { page: 1, limit: 50, status: 'ALL' }),
+    enabled: open,
+  });
+
   // Draft state is local UI state; reset it synchronously when the dialog opens.
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) {
@@ -114,6 +122,7 @@ export function TaskForm({
       setDueDate(task?.dueDate ?? '');
       setEstimate(task?.estimate === null || task === undefined ? '' : String(task.estimate));
       setLabelIds(task?.labels.map((label) => label.id) ?? []);
+      setMilestoneId(task?.milestoneId ?? '');
       setFieldErrors({});
       setFormError(null);
     }
@@ -237,6 +246,7 @@ export function TaskForm({
       // when it actually changed, so editing unrelated metadata still works.
       if (assigneeId !== (task?.assigneeId ?? '')) input.assigneeId = assigneeId || null;
       if (selectedStatusId) input.statusId = selectedStatusId;
+      if (milestoneId !== (task?.milestoneId ?? '')) input.milestoneId = milestoneId || null;
       updateMutation.mutate(input);
     } else {
       const input: CreateTaskInput = { title: trimmedTitle, priority };
@@ -247,6 +257,7 @@ export function TaskForm({
       if (dueDate) input.dueDate = dueDate;
       if (estimateValue !== null) input.estimate = estimateValue;
       if (labelIds.length > 0) input.labelIds = labelIds;
+      if (milestoneId) input.milestoneId = milestoneId;
       if (parentTaskId) input.parentTaskId = parentTaskId;
       createMutation.mutate(input);
     }
@@ -485,6 +496,36 @@ export function TaskForm({
                 </p>
               ) : null}
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor={`${formId}-milestone`} className="block text-sm font-medium text-ink">
+              Milestone
+            </label>
+            <select
+              id={`${formId}-milestone`}
+              value={milestoneId}
+              disabled={isPending}
+              onChange={(event) => setMilestoneId(event.target.value)}
+              className="h-10 w-full rounded-lg border border-line bg-canvas/40 px-3 text-sm text-ink transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70"
+              aria-invalid={fieldErrors.milestoneId ? true : undefined}
+              aria-describedby={fieldErrors.milestoneId ? `${formId}-milestone-error` : undefined}
+            >
+              <option value="">No milestone</option>
+              {(milestonesQuery.data?.items ?? [])
+                .filter((m) => m.status === 'OPEN' || m.id === (task?.milestoneId ?? ''))
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                    {m.status !== 'OPEN' ? ` (${m.status.toLowerCase()})` : ''}
+                  </option>
+                ))}
+            </select>
+            {fieldErrors.milestoneId ? (
+              <p id={`${formId}-milestone-error`} role="alert" className="text-sm text-danger">
+                {fieldErrors.milestoneId}
+              </p>
+            ) : null}
           </div>
 
           <fieldset

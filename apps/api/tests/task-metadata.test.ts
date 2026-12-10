@@ -39,6 +39,7 @@ interface LabelDto {
 async function cleanup(): Promise<void> {
   await prisma.taskAttachment.deleteMany();
   await prisma.taskLabel.deleteMany();
+  await prisma.projectMilestone.deleteMany();
   await prisma.projectLabel.deleteMany();
   // Self-referential FK (parent_task_id) requires deleting child tasks first.
   await prisma.notification.deleteMany();

@@ -18,6 +18,7 @@ async function cleanup(): Promise<void> {
   await prisma.taskActivity.deleteMany();
   await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
   await prisma.task.deleteMany();
+  await prisma.projectMilestone.deleteMany();
   await prisma.projectLabel.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();
   await prisma.projectMembership.deleteMany();

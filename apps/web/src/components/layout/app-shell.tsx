@@ -296,7 +296,7 @@ export function AppShell() {
           </nav>
 
           <div className="relative border-t border-line p-4">
-            <p className="text-xs leading-5 text-subtle">TaskForge Â· Plan work, ship together.</p>
+            <p className="text-xs leading-5 text-subtle">TaskForge · Plan work, ship together.</p>
           </div>
         </aside>
 

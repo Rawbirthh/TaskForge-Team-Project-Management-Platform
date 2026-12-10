@@ -24,6 +24,7 @@ const taskListSavedConfigSchema = z
     assigneeId: z.union([z.literal('UNASSIGNED'), z.string().min(1).max(64)]).optional(),
     priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
     labelId: z.string().min(1).max(64).optional(),
+    milestoneId: z.string().min(1).max(64).optional(),
     due: z.enum(['OVERDUE', 'UPCOMING', 'NONE']).optional(),
     archived: z.enum(['ACTIVE', 'ARCHIVED', 'ALL']).optional(),
     sort: z.enum(['createdAt', 'updatedAt', 'dueDate', 'priority', 'key']).optional(),

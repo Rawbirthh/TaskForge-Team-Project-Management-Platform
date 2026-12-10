@@ -40,6 +40,7 @@ export const createTaskSchema = z.object({
   estimate: estimateSchema.nullable().optional(),
   labelIds: labelIdsSchema.optional(),
   parentTaskId: z.string().min(1).max(64).optional(),
+  milestoneId: z.string().min(1).max(64).nullable().optional(),
 });
 
 export const updateTaskSchema = z
@@ -53,6 +54,7 @@ export const updateTaskSchema = z
     dueDate: dateOnlySchema.nullable().optional(),
     estimate: estimateSchema.nullable().optional(),
     labelIds: labelIdsSchema.optional(),
+    milestoneId: z.string().min(1).max(64).nullable().optional(),
   })
   .refine((value) => Object.values(value).some((field) => field !== undefined), {
     message: 'At least one task field is required',
@@ -88,6 +90,7 @@ export const taskListQuerySchema = z.object({
   assigneeId: z.union([z.literal('UNASSIGNED'), z.string().min(1).max(64)]).optional(),
   priority: taskPrioritySchema.optional(),
   labelId: z.string().min(1).max(64).optional(),
+  milestoneId: z.string().min(1).max(64).optional(),
   due: taskDueFilterSchema.optional(),
   archived: taskArchivedFilterSchema.default('ACTIVE'),
   sort: taskListSortSchema.default('updatedAt'),

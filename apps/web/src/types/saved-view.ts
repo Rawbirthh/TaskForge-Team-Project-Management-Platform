@@ -8,6 +8,7 @@ export interface TaskListSavedConfig {
   assigneeId?: string;
   priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
   labelId?: string;
+  milestoneId?: string;
   due?: 'OVERDUE' | 'UPCOMING' | 'NONE';
   archived?: 'ACTIVE' | 'ARCHIVED' | 'ALL';
   sort?: 'createdAt' | 'updatedAt' | 'dueDate' | 'priority' | 'key';

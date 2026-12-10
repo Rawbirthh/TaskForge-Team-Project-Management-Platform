@@ -24,6 +24,7 @@ import type { BoardQueryInput } from '../schemas/board.schemas.js';
 import { ensureWorkflowStatusDefaults } from './workflow-status.service.js';
 import { recordTaskActivities, recordTaskActivity } from './task-activity.service.js';
 import { scheduleTaskDueDateReminders } from './task-reminder.service.js';
+import { assertAssignableMilestone } from './milestone.service.js';
 import {
   getTaskWatcherSummary,
   listEligibleTaskWatcherRecipientIds,
@@ -61,6 +62,10 @@ const taskSelect = {
   parentTask: {
     select: { id: true, key: true, title: true, archivedAt: true },
   },
+  milestoneId: true,
+  milestone: {
+    select: { id: true, name: true, status: true, targetDate: true },
+  },
   archivedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -91,6 +96,10 @@ const taskListItemSelect = {
     select: { label: { select: { id: true, name: true, color: true } } },
   },
   parentTaskId: true,
+  milestoneId: true,
+  milestone: {
+    select: { id: true, name: true, status: true, targetDate: true },
+  },
   archivedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -121,6 +130,13 @@ interface TaskRow {
   labels: Array<{ label: { id: string; name: string; color: string | null } }>;
   parentTaskId: string | null;
   parentTask: { id: string; key: string; title: string; archivedAt: Date | null } | null;
+  milestoneId: string | null;
+  milestone: {
+    id: string;
+    name: string;
+    status: 'OPEN' | 'COMPLETED' | 'ARCHIVED';
+    targetDate: Date | null;
+  } | null;
   archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -139,6 +155,13 @@ export interface TaskParentSummaryDto {
   key: string;
   title: string;
   archivedAt: string | null;
+}
+
+export interface TaskMilestoneSummaryDto {
+  id: string;
+  name: string;
+  status: 'OPEN' | 'COMPLETED' | 'ARCHIVED';
+  targetDate: string | null;
 }
 
 export interface SubtaskProgressDto {
@@ -171,6 +194,8 @@ export interface TaskDto {
   labels: TaskLabelDto[];
   parentTaskId: string | null;
   parent: TaskParentSummaryDto | null;
+  milestoneId: string | null;
+  milestone: TaskMilestoneSummaryDto | null;
   subtaskProgress: SubtaskProgressDto;
   commentCount: number;
   watcherCount: number;
@@ -252,6 +277,15 @@ function toBaseDto(row: TaskListRow): TaskListItemDto {
       }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
     parentTaskId: row.parentTaskId,
+    milestoneId: row.milestoneId,
+    milestone: row.milestone
+      ? {
+          id: row.milestone.id,
+          name: row.milestone.name,
+          status: row.milestone.status,
+          targetDate: toDateOnly(row.milestone.targetDate),
+        }
+      : null,
     archivedAt: row.archivedAt === null ? null : row.archivedAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -678,6 +712,11 @@ export async function createTask(
           await resolveParentTaskForCreate(tx, projectId, input.parentTaskId);
         }
 
+        const milestoneId = input.milestoneId ?? null;
+        if (milestoneId) {
+          await assertAssignableMilestone(tx, project.workspaceId, projectId, milestoneId);
+        }
+
         await tx.$queryRaw`SELECT id FROM project_workflow_statuses WHERE id = ${statusId} AND project_id = ${projectId} FOR UPDATE`;
         const boardPosition = await getTopBoardPosition(tx, projectId, statusId);
 
@@ -696,6 +735,7 @@ export async function createTask(
             estimate: input.estimate ?? null,
             boardPosition,
             parentTaskId: input.parentTaskId ?? null,
+            milestoneId,
             createdByUserId: actorUserId,
           },
           select: taskSelect,
@@ -796,6 +836,7 @@ export async function updateTask(
       estimate: true,
       priority: true,
       statusId: true,
+      milestoneId: true,
       status: { select: { id: true, name: true } },
       labels: { select: { label: { select: { id: true, name: true } } } },
     },
@@ -859,6 +900,12 @@ export async function updateTask(
     if (input.startDate !== undefined) data.startDate = fromDateOnly(input.startDate);
     if (input.dueDate !== undefined) data.dueDate = fromDateOnly(input.dueDate);
     if (input.estimate !== undefined) data.estimate = input.estimate;
+    if (input.milestoneId !== undefined && input.milestoneId !== current.milestoneId) {
+      if (input.milestoneId !== null) {
+        await assertAssignableMilestone(tx, workspaceId, projectId, input.milestoneId);
+      }
+      data.milestoneId = input.milestoneId;
+    }
 
     const labelIds =
       input.labelIds === undefined
@@ -1302,6 +1349,7 @@ export interface TaskMetadataFilters {
   assigneeId?: string | null;
   priority?: TaskPriority[];
   labelId?: string;
+  milestoneId?: string;
   due?: 'OVERDUE' | 'UPCOMING' | 'NONE';
 }
 
@@ -1331,6 +1379,10 @@ export function buildTaskMetadataWhere(
         ...(options.projectId ? { projectId: options.projectId } : {}),
       },
     };
+  }
+
+  if (typeof filters.milestoneId === 'string' && filters.milestoneId.length > 0) {
+    where.milestoneId = filters.milestoneId;
   }
 
   if (filters.due && options.referenceDate) {
@@ -1720,6 +1772,7 @@ export async function getProjectBoard(
         : {}),
       ...(query.priority ? { priority: [query.priority] } : {}),
       ...(query.labelId ? { labelId: query.labelId } : {}),
+      ...(query.milestoneId ? { milestoneId: query.milestoneId } : {}),
       ...(query.due ? { due: query.due } : {}),
     },
     { referenceDate, projectId },
@@ -1808,6 +1861,7 @@ export async function listTasks(
         : {}),
       ...(query.priority !== undefined ? { priority: [query.priority] } : {}),
       ...(query.labelId !== undefined ? { labelId: query.labelId } : {}),
+      ...(query.milestoneId !== undefined ? { milestoneId: query.milestoneId } : {}),
       ...(query.due !== undefined ? { due: query.due } : {}),
     },
     { referenceDate, projectId },

@@ -24,6 +24,7 @@ async function cleanup(): Promise<void> {
   await prisma.taskActivity.deleteMany();
   await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
   await prisma.task.deleteMany();
+  await prisma.projectMilestone.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();
   await prisma.project.deleteMany();
   await prisma.projectMembership.deleteMany();
@@ -320,7 +321,7 @@ describe('workflow statuses (Feature 13)', () => {
       .send({ key: 'TEMPNOBODY', name: 'Temp No Body', category: 'IN_PROGRESS' });
     const statusId = created.body.data.status.id as string;
 
-    // No .send({}) â€” supertest sends no body, so req.body is undefined.
+    // No .send({}) — supertest sends no body, so req.body is undefined.
     const del = await request(app)
       .delete(`/api/v1/workspaces/${ws.id}/projects/${project.id}/workflow-statuses/${statusId}`)
       .set('Authorization', `Bearer ${owner.accessToken}`);

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+﻿import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -118,6 +118,8 @@ function taskItem(overrides: Partial<TaskListItem> = {}): TaskListItem {
     estimate: 3,
     labels: [{ id: label.id, name: label.name, color: label.color }],
     parentTaskId: null,
+    milestoneId: null,
+    milestone: null,
     archivedAt: null,
     createdAt: '2026-06-01T10:00:00.000Z',
     updatedAt: '2026-06-02T08:30:00.000Z',

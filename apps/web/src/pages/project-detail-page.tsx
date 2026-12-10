@@ -13,6 +13,7 @@ import { ProjectAccessBadge } from '@/components/projects/project-access-badge';
 import { ProjectForm } from '@/components/projects/project-form';
 import { ProjectActivityFeed } from '@/components/projects/project-activity-feed';
 import { ProjectAnalyticsPanel } from '@/components/analytics/project-analytics-panel';
+import { ProjectMilestonesPanel } from '@/components/projects/project-milestones-panel';
 import { ProjectLabelsPanel } from '@/components/projects/project-labels-panel';
 import { ProjectMembersPanel } from '@/components/projects/project-members-panel';
 import { TaskForm } from '@/components/tasks/task-form';
@@ -101,7 +102,7 @@ export function ProjectDetailPage() {
   }
 
   if (overviewQuery.isLoading) {
-    return <LoadingState label="Loading projectâ€¦" />;
+    return <LoadingState label="Loading project…" />;
   }
 
   if (overviewQuery.isError || !overviewQuery.data) {
@@ -152,8 +153,8 @@ export function ProjectDetailPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">{project.name}</h1>
           <p className="mt-1 text-sm text-muted">
-            <span className="font-mono">{project.key}</span> Â· Created by{' '}
-            {project.createdBy.displayName} Â· Updated {project.updatedAt}
+            <span className="font-mono">{project.key}</span> · Created by{' '}
+            {project.createdBy.displayName} · Updated {project.updatedAt}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -351,6 +352,13 @@ export function ProjectDetailPage() {
           </ul>
         </CardContent>
       </Card>
+
+      <ProjectMilestonesPanel
+        workspaceId={workspaceId}
+        projectId={projectId}
+        canManage={canManage}
+        isArchivedProject={isArchived}
+      />
 
       <section id="project-activity" aria-label="Project activity feed">
         <ProjectAnalyticsPanel

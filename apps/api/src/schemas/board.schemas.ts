@@ -6,6 +6,7 @@ export const boardQuerySchema = z.object({
   assigneeId: z.union([z.literal('UNASSIGNED'), z.string().min(1).max(64)]).optional(),
   priority: taskPrioritySchema.optional(),
   labelId: z.string().min(1).max(64).optional(),
+  milestoneId: z.string().min(1).max(64).optional(),
   due: taskDueFilterSchema.optional(),
 });
 

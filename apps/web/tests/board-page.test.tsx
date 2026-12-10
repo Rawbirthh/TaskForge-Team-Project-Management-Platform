@@ -106,6 +106,8 @@ function card(overrides: Partial<TaskListItem> = {}): TaskListItem {
     estimate: 3,
     labels: [{ id: 'lb1', name: 'backend', color: '#16a34a' }],
     parentTaskId: null,
+    milestoneId: null,
+    milestone: null,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-02T00:00:00.000Z',

@@ -117,6 +117,8 @@ function task(overrides: Partial<Task> = {}): Task {
     estimate: null,
     labels: [],
     parentTaskId: null,
+    milestoneId: null,
+    milestone: null,
     parent: null,
     subtaskProgress: { total: 0, completed: 0 },
     commentCount: 0,

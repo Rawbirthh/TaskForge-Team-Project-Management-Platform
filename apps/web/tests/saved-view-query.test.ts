@@ -15,6 +15,7 @@ describe('saved view query helpers', () => {
       assigneeId: 'UNASSIGNED',
       priority: 'HIGH',
       labelId: 'l1',
+      milestoneId: '',
       due: 'OVERDUE',
       archived: 'ALL',
       sort: 'dueDate',

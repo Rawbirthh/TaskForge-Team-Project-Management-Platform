@@ -41,6 +41,7 @@ async function cleanup(): Promise<void> {
   await prisma.taskActivity.deleteMany();
   await prisma.task.deleteMany({ where: { parentTaskId: { not: null } } });
   await prisma.task.deleteMany();
+  await prisma.projectMilestone.deleteMany();
   await prisma.projectWorkflowStatus.deleteMany();
   await prisma.projectMembership.deleteMany();
   await prisma.project.deleteMany();
@@ -560,6 +561,8 @@ describe('task list (Feature 16)', () => {
         'dueDate',
         'estimate',
         'labels',
+        'milestone',
+        'milestoneId',
         'parentTaskId',
         'archivedAt',
         'createdAt',

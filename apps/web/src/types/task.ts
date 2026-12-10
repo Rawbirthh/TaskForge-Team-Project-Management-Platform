@@ -31,6 +31,13 @@ export interface TaskParentSummary {
   archivedAt: string | null;
 }
 
+export interface TaskMilestoneSummary {
+  id: string;
+  name: string;
+  status: 'OPEN' | 'COMPLETED' | 'ARCHIVED';
+  targetDate: string | null;
+}
+
 export interface SubtaskProgress {
   total: number;
   completed: number;
@@ -56,6 +63,8 @@ export interface Task {
   labels: TaskLabel[];
   parentTaskId: string | null;
   parent: TaskParentSummary | null;
+  milestoneId: string | null;
+  milestone: TaskMilestoneSummary | null;
   subtaskProgress: SubtaskProgress;
   commentCount: number;
   watcherCount: number;
@@ -78,6 +87,7 @@ export interface CreateTaskInput {
   estimate?: number | null | undefined;
   labelIds?: string[] | undefined;
   parentTaskId?: string | undefined;
+  milestoneId?: string | null | undefined;
 }
 
 /** Every field is optional. `null`/`[]` clear; omission leaves the value unchanged. */
@@ -91,6 +101,7 @@ export interface UpdateTaskInput {
   dueDate?: string | null | undefined;
   estimate?: number | null | undefined;
   labelIds?: string[] | undefined;
+  milestoneId?: string | null | undefined;
 }
 
 export interface MoveTaskInput {
@@ -121,6 +132,7 @@ export interface TaskListFilters {
   assigneeId?: string | undefined;
   priority?: TaskPriority | undefined;
   labelId?: string | undefined;
+  milestoneId?: string | undefined;
   due?: TaskDueFilter | undefined;
   archived?: TaskArchivedFilter | undefined;
   sort?: TaskListSort | undefined;
@@ -139,6 +151,7 @@ export interface TaskBoardFilters {
   assigneeId?: string | undefined;
   priority?: TaskPriority | undefined;
   labelId?: string | undefined;
+  milestoneId?: string | undefined;
   due?: TaskDueFilter | undefined;
 }
 

@@ -40,6 +40,7 @@ export function listTasks(
   if (filters.assigneeId) params.set('assigneeId', filters.assigneeId);
   if (filters.priority) params.set('priority', filters.priority);
   if (filters.labelId) params.set('labelId', filters.labelId);
+  if (filters.milestoneId) params.set('milestoneId', filters.milestoneId);
   if (filters.due) params.set('due', filters.due);
 
   return apiRequest<TaskListResponse>(`${taskPath(workspaceId, projectId)}?${params.toString()}`);
@@ -59,6 +60,7 @@ export function getProjectBoard(
   if (filters.assigneeId) params.set('assigneeId', filters.assigneeId);
   if (filters.priority) params.set('priority', filters.priority);
   if (filters.labelId) params.set('labelId', filters.labelId);
+  if (filters.milestoneId) params.set('milestoneId', filters.milestoneId);
   if (filters.due) params.set('due', filters.due);
   return apiRequest<TaskBoardResponse>(
     `/workspaces/${workspaceId}/projects/${projectId}/board?${params.toString()}`,

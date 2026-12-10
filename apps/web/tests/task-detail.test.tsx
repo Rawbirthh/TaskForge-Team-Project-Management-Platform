@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+﻿import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -107,6 +107,8 @@ function task(overrides: Partial<Task> = {}): Task {
       { id: 'l2', name: 'Design', color: null },
     ],
     parentTaskId: null,
+    milestoneId: null,
+    milestone: null,
     parent: null,
     subtaskProgress: { total: 0, completed: 0 },
     commentCount: 0,

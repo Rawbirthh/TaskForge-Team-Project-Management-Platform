@@ -41,6 +41,7 @@ model User {
   workspaceInvitationsAccepted WorkspaceInvitation[] @relation("WorkspaceInvitationsAccepted")
   createdProjects              Project[]
   projectMemberships           ProjectMembership[]
+  createdMilestones            ProjectMilestone[]    @relation("ProjectMilestoneCreatedBy")
   createdTasks                 Task[]
   assignedTasks                Task[] @relation("TaskAssignee")
   taskCommentsAuthored         TaskComment[]         @relation("TaskCommentAuthor")
@@ -103,6 +104,7 @@ model Workspace {
   memberships   WorkspaceMembership[]
   invitations  WorkspaceInvitation[]
   projects      Project[]
+  milestones    ProjectMilestone[]
   tasks         Task[]
   taskComments  TaskComment[]
   taskAttachments TaskAttachment[]
@@ -246,6 +248,7 @@ model Project {
   createdBy           User                @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   projectMemberships  ProjectMembership[]
   workflowStatuses    ProjectWorkflowStatus[]
+  milestones          ProjectMilestone[]
   tasks               Task[]
   labels              ProjectLabel[]
   taskComments        TaskComment[]
@@ -277,6 +280,14 @@ enum ProjectMembershipStatus {
   REMOVED
 
   @@map("project_membership_status")
+}
+
+enum MilestoneStatus {
+  OPEN
+  COMPLETED
+  ARCHIVED
+
+  @@map("milestone_status")
 }
 
 model ProjectMembership {
@@ -327,6 +338,31 @@ model ProjectWorkflowStatus {
   @@map("project_workflow_statuses")
 }
 
+model ProjectMilestone {
+  id              String          @id @default(cuid())
+  workspaceId     String          @map("workspace_id")
+  projectId       String          @map("project_id")
+  name            String          @db.VarChar(120)
+  description     String?         @db.Text
+  targetDate      DateTime?       @map("target_date") @db.Date
+  status          MilestoneStatus @default(OPEN)
+  completedAt     DateTime?       @map("completed_at")
+  archivedAt      DateTime?       @map("archived_at")
+  createdByUserId String          @map("created_by_user_id")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User      @relation("ProjectMilestoneCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  tasks     Task[]
+
+  @@unique([projectId, name], map: "project_milestones_project_name_key")
+  @@index([workspaceId, projectId, status, targetDate, createdAt], map: "project_milestones_workspace_project_status_target_created_idx")
+  @@index([projectId, targetDate], map: "project_milestones_project_target_idx")
+  @@map("project_milestones")
+}
+
 model ProjectLabel {
   id        String   @id @default(cuid())
   projectId String   @map("project_id")
@@ -374,6 +410,7 @@ model Task {
   estimate        Int?
   boardPosition   Int          @default(0) @map("board_position")
   parentTaskId    String?      @map("parent_task_id")
+  milestoneId     String?      @map("milestone_id")
   archivedAt      DateTime?    @map("archived_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
@@ -385,6 +422,7 @@ model Task {
   assignee   User?                 @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
   parentTask Task?                 @relation("TaskSubtasks", fields: [parentTaskId], references: [id], onDelete: Restrict)
   subtasks   Task[]                @relation("TaskSubtasks")
+  milestone  ProjectMilestone?     @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
   labels     TaskLabel[]
   comments   TaskComment[]
   attachments TaskAttachment[]
@@ -403,6 +441,8 @@ model Task {
   @@index([projectId, dueDate])
   @@index([projectId, archivedAt, updatedAt, id])
   @@index([projectId, parentTaskId, archivedAt, createdAt, id], map: "tasks_project_parent_archived_created_id_idx")
+  @@index([projectId, milestoneId, archivedAt], map: "tasks_project_milestone_archived_idx")
+  @@index([milestoneId], map: "tasks_milestone_id_idx")
   @@map("tasks")
 }
 

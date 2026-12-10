@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ProjectLabel } from '@/types/project-label';
 import type { ProjectMember, WorkflowStatus } from '@/types/project';
+import type { Milestone } from '@/types/milestone';
 
 const selectClassName =
   'h-10 w-full rounded-lg border border-line bg-canvas/40 px-3 text-sm text-ink transition-colors focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70';
@@ -13,6 +14,7 @@ interface TaskListFiltersProps {
   statuses: WorkflowStatus[];
   labels: ProjectLabel[];
   members: ProjectMember[];
+  milestones: Milestone[];
   hasFilters: boolean;
   onChange: (patch: Record<string, string | undefined>) => void;
   onReset: () => void;
@@ -28,6 +30,7 @@ export function TaskListFilters({
   statuses,
   labels,
   members,
+  milestones,
   hasFilters,
   onChange,
   onReset,
@@ -116,6 +119,27 @@ export function TaskListFilters({
             {labels.map((label) => (
               <option key={label.id} value={label.id}>
                 {label.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label
+            htmlFor="task-milestone-filter"
+            className="mb-1 block text-sm font-medium text-ink"
+          >
+            Milestone
+          </label>
+          <select
+            id="task-milestone-filter"
+            value={state.milestoneId}
+            onChange={(event) => onChange({ milestoneId: event.target.value, page: undefined })}
+            className={selectClassName}
+          >
+            <option value="">Any milestone</option>
+            {milestones.map((milestone) => (
+              <option key={milestone.id} value={milestone.id}>
+                {milestone.name}
               </option>
             ))}
           </select>

@@ -16,6 +16,7 @@ type ProjectDto = {
 
 async function cleanup(): Promise<void> {
   await prisma.projectMembership.deleteMany();
+  await prisma.projectMilestone.deleteMany();
   await prisma.project.deleteMany();
   await prisma.workspaceInvitation.deleteMany();
   await prisma.workspaceMembership.deleteMany();

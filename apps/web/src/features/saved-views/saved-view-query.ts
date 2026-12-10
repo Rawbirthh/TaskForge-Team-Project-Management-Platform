@@ -19,6 +19,7 @@ export function taskListStateToConfig(
   if (state.assigneeId) config.assigneeId = state.assigneeId;
   if (state.priority) config.priority = state.priority;
   if (state.labelId) config.labelId = state.labelId;
+  if (state.milestoneId) config.milestoneId = state.milestoneId;
   if (state.due) config.due = state.due;
   if (state.archived !== 'ACTIVE') config.archived = state.archived;
   if (state.sort !== 'updatedAt') config.sort = state.sort;
@@ -37,6 +38,7 @@ export function taskListConfigToSearchParams(
   if (config.assigneeId) params.set('assigneeId', config.assigneeId);
   if (config.priority) params.set('priority', config.priority);
   if (config.labelId) params.set('labelId', config.labelId);
+  if (config.milestoneId) params.set('milestoneId', config.milestoneId);
   if (config.due) params.set('due', config.due);
   if (config.archived && config.archived !== 'ACTIVE') params.set('archived', config.archived);
   if (config.sort && config.sort !== 'updatedAt') params.set('sort', config.sort);
@@ -107,6 +109,7 @@ export function hasMeaningfulTaskListConfig(config: TaskListSavedConfig): boolea
     config.assigneeId ||
     config.priority ||
     config.labelId ||
+    config.milestoneId ||
     config.due ||
     (config.archived && config.archived !== 'ACTIVE') ||
     (config.sort && config.sort !== 'updatedAt') ||

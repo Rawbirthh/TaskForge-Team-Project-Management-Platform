@@ -45,6 +45,7 @@ export interface TaskListUrlState {
   assigneeId: string;
   priority: TaskPriority | '';
   labelId: string;
+  milestoneId: string;
   due: TaskDueFilter | '';
   archived: TaskArchivedFilter;
   sort: TaskListSort;
@@ -76,6 +77,7 @@ export function parseTaskListParams(params: URLSearchParams): TaskListUrlState {
     assigneeId: (params.get('assigneeId') ?? '').slice(0, 64),
     priority: optionalEnum(params.get('priority'), TASK_LIST_PRIORITIES),
     labelId: (params.get('labelId') ?? '').slice(0, 64),
+    milestoneId: (params.get('milestoneId') ?? '').slice(0, 64),
     due: optionalEnum(params.get('due'), TASK_LIST_DUE),
     archived: requiredEnum(params.get('archived'), TASK_LIST_ARCHIVED, 'ACTIVE'),
     sort: requiredEnum(params.get('sort'), TASK_LIST_SORTS, 'updatedAt'),
@@ -91,6 +93,7 @@ export function hasTaskListFilters(state: TaskListUrlState): boolean {
     state.assigneeId !== '' ||
     state.priority !== '' ||
     state.labelId !== '' ||
+    state.milestoneId !== '' ||
     state.due !== '' ||
     state.archived !== 'ACTIVE'
   );

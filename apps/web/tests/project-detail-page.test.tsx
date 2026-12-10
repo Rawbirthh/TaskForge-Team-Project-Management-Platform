@@ -38,6 +38,15 @@ vi.mock('@/features/projects/project-activity-api', () => ({
   listProjectActivity: vi.fn(),
 }));
 
+vi.mock('@/features/projects/milestone-api', () => ({
+  listMilestones: vi.fn().mockResolvedValue({ items: [], page: 1, limit: 5, total: 0 }),
+  createMilestone: vi.fn(),
+  updateMilestone: vi.fn(),
+  completeMilestone: vi.fn(),
+  archiveMilestone: vi.fn(),
+  reopenMilestone: vi.fn(),
+}));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -311,9 +320,11 @@ describe('project detail page', () => {
 
   it('saves details with calendar-date strings and shows API field errors', async () => {
     renderPage();
-    await screen.findByLabelText('Name');
+    await screen.findByLabelText('Name', { selector: '#project-name' });
 
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } });
+    fireEvent.change(screen.getByLabelText('Name', { selector: '#project-name' }), {
+      target: { value: 'Renamed' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save project' }));
 
     await waitFor(() => {
