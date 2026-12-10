@@ -9,6 +9,7 @@ import { TaskMetaSummary } from '@/components/tasks/task-meta-summary';
 import { TaskStatusControl } from '@/components/tasks/task-status-control';
 import { TaskSubtasksSection } from '@/components/tasks/task-subtasks-section';
 import { TaskCommentsSection } from '@/components/tasks/task-comments-section';
+import { TaskChecklist } from '@/components/tasks/task-checklist';
 import { TaskAttachmentsSection } from '@/components/tasks/task-attachments-section';
 import { TaskActivitySection } from '@/components/tasks/task-activity-section';
 import { TaskWatchersSection } from '@/components/tasks/task-watchers-section';
@@ -262,6 +263,13 @@ export function TaskDetail({
         parentTaskId={task.id}
         canCreate={projectEditable && task.parentTaskId === null}
         isArchivedParent={task.archivedAt !== null}
+      />
+
+      <TaskChecklist
+        workspaceId={workspaceId}
+        projectId={projectId}
+        taskId={task.id}
+        canEdit={taskEditable}
       />
 
       <TaskDependenciesSection

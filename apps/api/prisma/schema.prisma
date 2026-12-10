@@ -58,6 +58,9 @@ model User {
   taskDueDateReminders         TaskDueDateReminder[] @relation("TaskDueDateReminderRecipient")
   createdTaskRecurrences       TaskRecurrence[]      @relation("TaskRecurrenceCreatedBy")
   assignedTaskRecurrences      TaskRecurrence[]      @relation("TaskRecurrenceAssignee")
+  createdProjectTemplates      ProjectTemplate[]     @relation("ProjectTemplateCreatedBy")
+  taskChecklistItemsCreated    TaskChecklistItem[]   @relation("TaskChecklistCreatedBy")
+  taskChecklistItemsCompleted  TaskChecklistItem[]   @relation("TaskChecklistCompletedBy")
   savedViews                   SavedView[]
 
   @@map("users")
@@ -118,6 +121,8 @@ model Workspace {
   taskDueDateReminders TaskDueDateReminder[]
   taskRecurrences      TaskRecurrence[]
   taskRecurrenceInstances TaskRecurrenceInstance[]
+  projectTemplates     ProjectTemplate[]
+  taskChecklistItems   TaskChecklistItem[]
   savedViews           SavedView[]
 
   @@map("workspaces")
@@ -266,6 +271,8 @@ model Project {
   taskDueDateReminders TaskDueDateReminder[]
   taskRecurrences     TaskRecurrence[]
   taskRecurrenceInstances TaskRecurrenceInstance[]
+  projectTemplates    ProjectTemplate[] @relation("ProjectTemplateSourceProject")
+  taskChecklistItems  TaskChecklistItem[]
 
   @@unique([id, workspaceId])
   @@unique([workspaceId, key])
@@ -446,6 +453,7 @@ model Task {
   notifications Notification[]
   dueDateReminders TaskDueDateReminder[]
   recurrenceInstances TaskRecurrenceInstance[]
+  checklistItems     TaskChecklistItem[]
 
   @@unique([projectId, key])
   @@unique([id, projectId])
@@ -947,4 +955,137 @@ model TaskRecurrenceInstance {
   @@index([projectId, createdAt], map: "task_recurrence_instances_project_created_idx")
   @@index([taskId], map: "task_recurrence_instances_task_id_idx")
   @@map("task_recurrence_instances")
+}
+
+model ProjectTemplate {
+  id              String    @id @default(cuid())
+  workspaceId     String    @map("workspace_id")
+  name            String    @db.VarChar(120)
+  description     String?   @db.VarChar(2000)
+  sourceProjectId String?   @map("source_project_id")
+  createdByUserId String    @map("created_by_user_id")
+  archivedAt      DateTime? @map("archived_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sourceProject Project?  @relation("ProjectTemplateSourceProject", fields: [sourceProjectId], references: [id], onDelete: SetNull)
+  createdBy     User      @relation("ProjectTemplateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  workflowStatuses ProjectTemplateWorkflowStatus[]
+  labels           ProjectTemplateLabel[]
+  taskDefinitions  ProjectTemplateTaskDefinition[]
+
+  @@unique([workspaceId, name], map: "project_templates_workspace_name_key")
+  @@index([workspaceId, archivedAt, updatedAt], map: "project_templates_workspace_archived_updated_idx")
+  @@index([sourceProjectId], map: "project_templates_source_project_idx")
+  @@map("project_templates")
+}
+
+model ProjectTemplateWorkflowStatus {
+  id         String                 @id @default(cuid())
+  templateId String                 @map("template_id")
+  key        String                 @db.VarChar(32)
+  name       String                 @db.VarChar(60)
+  category   WorkflowStatusCategory
+  color      String?                @db.VarChar(32)
+  position   Int                    @default(0)
+  isActive   Boolean                @default(true) @map("is_active")
+  createdAt  DateTime               @default(now()) @map("created_at")
+  updatedAt  DateTime               @updatedAt @map("updated_at")
+
+  template ProjectTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, key], map: "project_template_statuses_template_key_key")
+  @@unique([templateId, name], map: "project_template_statuses_template_name_key")
+  @@index([templateId, position], map: "project_template_statuses_template_position_idx")
+  @@map("project_template_workflow_statuses")
+}
+
+model ProjectTemplateLabel {
+  id         String   @id @default(cuid())
+  templateId String   @map("template_id")
+  name       String   @db.VarChar(40)
+  color      String?  @db.VarChar(32)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  template        ProjectTemplate                    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  taskDefinitions ProjectTemplateTaskDefinitionLabel[]
+
+  @@unique([templateId, name], map: "project_template_labels_template_name_key")
+  @@index([templateId], map: "project_template_labels_template_idx")
+  @@map("project_template_labels")
+}
+
+model ProjectTemplateTaskDefinition {
+  id                String       @id @default(cuid())
+  templateId        String       @map("template_id")
+  title             String       @db.VarChar(200)
+  description       String?      @db.VarChar(5000)
+  priority          TaskPriority @default(MEDIUM)
+  estimate          Int?
+  workflowStatusKey String       @map("workflow_status_key") @db.VarChar(32)
+  position          Int          @default(0)
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  template       ProjectTemplate                      @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  labelRefs      ProjectTemplateTaskDefinitionLabel[]
+  checklistItems ProjectTemplateTaskChecklistItem[]
+
+  @@index([templateId, position], map: "project_template_task_defs_template_position_idx")
+  @@map("project_template_task_definitions")
+}
+
+model ProjectTemplateTaskDefinitionLabel {
+  taskDefinitionId String @map("task_definition_id")
+  labelId          String @map("label_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  taskDefinition ProjectTemplateTaskDefinition @relation(fields: [taskDefinitionId], references: [id], onDelete: Cascade)
+  label          ProjectTemplateLabel          @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([taskDefinitionId, labelId])
+  @@index([labelId], map: "project_template_task_def_labels_label_idx")
+  @@map("project_template_task_definition_labels")
+}
+
+model ProjectTemplateTaskChecklistItem {
+  id               String   @id @default(cuid())
+  taskDefinitionId String   @map("task_definition_id")
+  text             String   @db.VarChar(500)
+  position         Int      @default(0)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  taskDefinition ProjectTemplateTaskDefinition @relation(fields: [taskDefinitionId], references: [id], onDelete: Cascade)
+
+  @@index([taskDefinitionId, position], map: "project_template_task_checklist_def_position_idx")
+  @@map("project_template_task_checklist_items")
+}
+
+model TaskChecklistItem {
+  id              String    @id @default(cuid())
+  workspaceId     String    @map("workspace_id")
+  projectId       String    @map("project_id")
+  taskId          String    @map("task_id")
+  text            String    @db.VarChar(500)
+  isCompleted     Boolean   @default(false) @map("is_completed")
+  position        Int       @default(0)
+  completedAt     DateTime? @map("completed_at")
+  completedByUserId String? @map("completed_by_user_id")
+  createdByUserId String    @map("created_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project     Project   @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  task        Task      @relation(fields: [taskId, projectId], references: [id, projectId], onDelete: Cascade)
+  completedBy User?     @relation("TaskChecklistCompletedBy", fields: [completedByUserId], references: [id], onDelete: SetNull)
+  createdBy   User      @relation("TaskChecklistCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([taskId, position, id], map: "task_checklist_items_task_position_id_idx")
+  @@index([projectId, taskId], map: "task_checklist_items_project_task_idx")
+  @@index([workspaceId, taskId], map: "task_checklist_items_workspace_task_idx")
+  @@map("task_checklist_items")
 }

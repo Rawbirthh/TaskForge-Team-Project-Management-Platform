@@ -9,6 +9,7 @@ import {
   restoreProject,
   updateProject,
 } from '@/features/projects/project-api';
+import { createTemplateFromProject } from '@/features/project-templates/project-template-api';
 import { ProjectAccessBadge } from '@/components/projects/project-access-badge';
 import { ProjectForm } from '@/components/projects/project-form';
 import { ProjectActivityFeed } from '@/components/projects/project-activity-feed';
@@ -93,6 +94,18 @@ export function ProjectDetailPage() {
     },
     onError: (error: unknown) => {
       toast.error(getProjectErrorMessage(error, 'Failed to update project.'));
+    },
+  });
+
+  const saveTemplateMutation = useMutation({
+    mutationFn: (name: string) =>
+      createTemplateFromProject(workspaceId!, { sourceProjectId: projectId!, name }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['project-templates', workspaceId] });
+      toast.success('Template saved.');
+    },
+    onError: (error: unknown) => {
+      toast.error(getProjectErrorMessage(error, 'Failed to save template.'));
     },
   });
 
@@ -192,6 +205,18 @@ export function ProjectDetailPage() {
             <CardTitle>Lifecycle</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={saveTemplateMutation.isPending}
+              onClick={() => {
+                const name = window.prompt('Template name', `${project.name} template`);
+                if (!name?.trim()) return;
+                saveTemplateMutation.mutate(name.trim());
+              }}
+            >
+              {saveTemplateMutation.isPending ? 'Saving template…' : 'Save as template'}
+            </Button>
             {project.status !== 'ACTIVE' ? (
               <Button
                 variant="secondary"

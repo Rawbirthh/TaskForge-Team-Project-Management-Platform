@@ -17,6 +17,7 @@ import { NotificationsPage } from '@/pages/notifications-page';
 import { SearchPage } from '@/pages/search-page';
 import { MyWorkPage } from '@/pages/my-work-page';
 import { WorkspaceAnalyticsPage } from '@/pages/workspace-analytics-page';
+import { ProjectTemplatesPage } from '@/pages/project-templates-page';
 import { AcceptInvitationPage } from '@/pages/accept-invitation-page';
 import { ForgotPasswordPage } from '@/pages/forgot-password-page';
 import { LandingPage } from '@/pages/landing-page';
@@ -92,8 +93,10 @@ export const routes: RouteObject[] = [
           { path: 'search', element: <SearchPage /> },
           { path: 'my-work', element: <MyWorkPage /> },
           { path: 'analytics', element: <WorkspaceAnalyticsPage /> },
+          { path: 'project-templates', element: <ProjectTemplatesPage /> },
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'projects/new', element: <ProjectCreatePage /> },
+          { path: 'project-templates', element: <ProjectTemplatesPage /> },
           { path: 'projects/:projectId', element: <ProjectDetailPage /> },
           { path: 'projects/:projectId/board', element: <TaskBoardPage /> },
           { path: 'projects/:projectId/tasks', element: <TaskListPage /> },

@@ -3,6 +3,7 @@ import {
   Bell,
   CheckCheck,
   ChevronDown,
+  FileStack,
   FolderKanban,
   BarChart3,
   LayoutDashboard,
@@ -48,6 +49,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'Dashboard', icon: LayoutDashboard, to: '/app', end: true },
   { label: 'Projects', icon: FolderKanban, to: '/app/projects' },
+  { label: 'Templates', icon: FileStack, to: '/app/project-templates' },
   { label: 'Search', icon: Search, to: '/app/search' },
   { label: 'My work', icon: ListTodo, to: '/app/my-work' },
   { label: 'Analytics', icon: BarChart3, to: '/app/analytics' },

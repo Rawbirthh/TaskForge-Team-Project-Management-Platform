@@ -17,6 +17,7 @@ import { searchRouter } from './search.routes.js';
 import { myWorkRouter } from './my-work.routes.js';
 import { savedViewsRouter } from './saved-views.routes.js';
 import { analyticsRouter } from './analytics.routes.js';
+import { projectTemplatesRouter } from './project-templates.routes.js';
 import { requireAuth } from '../middleware/auth.js';
 import { authController } from '../controllers/auth.controller.js';
 
@@ -45,6 +46,7 @@ apiRouter.use('/workspaces/:workspaceId/projects/:projectId/board', boardRouter)
 apiRouter.use('/workspaces/:workspaceId/projects/:projectId/tasks', tasksRouter);
 apiRouter.use('/workspaces/:workspaceId/projects/:projectId/labels', projectLabelsRouter);
 apiRouter.use('/workspaces/:workspaceId/projects/:projectId/milestones', milestonesRouter);
+apiRouter.use('/workspaces/:workspaceId/project-templates', projectTemplatesRouter);
 apiRouter.use('/workspaces/:workspaceId/projects', projectsRouter);
 apiRouter.use('/workspaces/:workspaceId/search', searchRouter);
 apiRouter.use('/workspaces/:workspaceId/me', myWorkRouter);

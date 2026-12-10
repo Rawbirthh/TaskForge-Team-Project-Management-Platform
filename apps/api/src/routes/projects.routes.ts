@@ -4,10 +4,12 @@ import { projectActivityController } from '../controllers/project-activity.contr
 import { analyticsController } from '../controllers/analytics.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { taskRecurrencesRouter } from './task-recurrences.routes.js';
+import { projectTemplateController } from '../controllers/project-template.controller.js';
 
 export const projectsRouter = Router({ mergeParams: true });
 
 projectsRouter.post('/', requireAuth, ...projectController.create);
+projectsRouter.post('/from-template', requireAuth, ...projectTemplateController.createProject);
 projectsRouter.get('/', requireAuth, ...projectController.list);
 projectsRouter.get('/:projectId', requireAuth, ...projectController.get);
 projectsRouter.get('/:projectId/overview', requireAuth, ...projectController.overview);

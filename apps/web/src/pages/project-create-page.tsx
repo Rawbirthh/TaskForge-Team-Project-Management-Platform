@@ -5,6 +5,10 @@ import { toast } from 'sonner';
 import { useSelectedWorkspace } from '@/features/workspaces/selected-workspace-context';
 import { getWorkspace } from '@/features/workspaces/workspace-api';
 import { createProject } from '@/features/projects/project-api';
+import {
+  createProjectFromTemplate,
+  listProjectTemplates,
+} from '@/features/project-templates/project-template-api';
 import { ProjectForm } from '@/components/projects/project-form';
 import {
   emptyProjectFormValues,
@@ -24,6 +28,7 @@ export function ProjectCreatePage() {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [templateId, setTemplateId] = useState('');
 
   // A workspaceId in the URL makes deep links reliable; selection remains navigation state.
   const routeWorkspaceId = searchParams.get('workspaceId');
@@ -42,6 +47,12 @@ export function ProjectCreatePage() {
   });
   const role = workspaceQuery.data?.membership.role;
   const canManage = role === 'OWNER' || role === 'ADMIN';
+
+  const templatesQuery = useQuery({
+    queryKey: ['project-templates', workspaceId, 'active-for-create'],
+    queryFn: () => listProjectTemplates(workspaceId!, { archived: 'active', page: 1, limit: 50 }),
+    enabled: Boolean(workspaceId) && canManage,
+  });
 
   if (!workspaceId) {
     return (
@@ -91,12 +102,14 @@ export function ProjectCreatePage() {
     };
 
     try {
-      const { project } = await createProject(workspaceId!, input);
+      const { project } = templateId
+        ? await createProjectFromTemplate(workspaceId!, { templateId, ...input })
+        : await createProject(workspaceId!, input);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['projects', workspaceId!] }),
         queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId!] }),
       ]);
-      toast.success('Project created.');
+      toast.success(templateId ? 'Project created from template.' : 'Project created.');
       void navigate(`/app/projects/${project.id}?workspaceId=${encodeURIComponent(workspaceId!)}`);
     } catch (submitError) {
       setError(getProjectErrorMessage(submitError, 'Failed to create project.'));
@@ -126,12 +139,37 @@ export function ProjectCreatePage() {
         <CardHeader>
           <CardTitle>Project details</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <label htmlFor="project-template" className="text-sm font-medium text-ink">
+              Template (optional)
+            </label>
+            <select
+              id="project-template"
+              className="border-border w-full rounded-md border bg-surface px-3 py-2 text-sm"
+              value={templateId}
+              onChange={(e) => setTemplateId(e.target.value)}
+              disabled={templatesQuery.isLoading}
+            >
+              <option value="">No template</option>
+              {(templatesQuery.data?.items ?? []).map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted">
+              {templatesQuery.isLoading
+                ? 'Loading templates…'
+                : 'Choose a workspace template to pre-create workflow statuses, tasks, and checklists.'}
+            </p>
+          </div>
+
           <ProjectForm
             initialValues={emptyProjectFormValues}
             isKeyEditable
             isPending={isSaving}
-            submitLabel="Create project"
+            submitLabel={templateId ? 'Create project from template' : 'Create project'}
             error={error}
             fieldErrors={fieldErrors}
             onSubmit={(values) => void handleSubmit(values)}

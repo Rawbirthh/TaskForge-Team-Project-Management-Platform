@@ -7,6 +7,7 @@ import { taskCommentController } from '../controllers/task-comment.controller.js
 import { taskAttachmentController } from '../controllers/task-attachment.controller.js';
 import { taskActivityController } from '../controllers/task-activity.controller.js';
 import { taskWatcherController } from '../controllers/task-watcher.controller.js';
+import { taskChecklistController } from '../controllers/task-checklist.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { taskDependenciesRouter } from './task-dependencies.routes.js';
 
@@ -37,6 +38,23 @@ tasksRouter.get('/:taskId/watchers', requireAuth, ...taskWatcherController.list)
 tasksRouter.post('/:taskId/watch', requireAuth, ...taskWatcherController.watch);
 tasksRouter.delete('/:taskId/watch', requireAuth, ...taskWatcherController.unwatch);
 tasksRouter.use('/:taskId/dependencies', taskDependenciesRouter);
+tasksRouter.get('/:taskId/checklist', requireAuth, ...taskChecklistController.list);
+tasksRouter.post('/:taskId/checklist-items', requireAuth, ...taskChecklistController.create);
+tasksRouter.patch(
+  '/:taskId/checklist-items/:itemId',
+  requireAuth,
+  ...taskChecklistController.update,
+);
+tasksRouter.post(
+  '/:taskId/checklist-items/reorder',
+  requireAuth,
+  ...taskChecklistController.reorder,
+);
+tasksRouter.delete(
+  '/:taskId/checklist-items/:itemId',
+  requireAuth,
+  ...taskChecklistController.remove,
+);
 tasksRouter.get('/:taskId/comments', requireAuth, ...taskCommentController.list);
 tasksRouter.get(
   '/:taskId/mention-candidates',
