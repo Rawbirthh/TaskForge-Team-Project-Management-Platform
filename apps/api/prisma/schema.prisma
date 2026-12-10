@@ -56,6 +56,8 @@ model User {
   notificationsActed           Notification[]        @relation("NotificationActor")
   notificationPreference       UserNotificationPreference?
   taskDueDateReminders         TaskDueDateReminder[] @relation("TaskDueDateReminderRecipient")
+  createdTaskRecurrences       TaskRecurrence[]      @relation("TaskRecurrenceCreatedBy")
+  assignedTaskRecurrences      TaskRecurrence[]      @relation("TaskRecurrenceAssignee")
   savedViews                   SavedView[]
 
   @@map("users")
@@ -114,6 +116,8 @@ model Workspace {
   taskDependencies TaskDependency[]
   notifications  Notification[]
   taskDueDateReminders TaskDueDateReminder[]
+  taskRecurrences      TaskRecurrence[]
+  taskRecurrenceInstances TaskRecurrenceInstance[]
   savedViews           SavedView[]
 
   @@map("workspaces")
@@ -260,6 +264,8 @@ model Project {
   taskDependencies    TaskDependency[] @relation("ProjectTaskDependencies")
   notifications       Notification[]
   taskDueDateReminders TaskDueDateReminder[]
+  taskRecurrences     TaskRecurrence[]
+  taskRecurrenceInstances TaskRecurrenceInstance[]
 
   @@unique([id, workspaceId])
   @@unique([workspaceId, key])
@@ -376,6 +382,7 @@ model ProjectLabel {
 
   project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   taskLinks TaskLabel[]
+  recurrenceLinks TaskRecurrenceLabel[]
 
   @@unique([id, projectId])
   @@unique([projectId, name])
@@ -414,6 +421,8 @@ model Task {
   boardPosition   Int          @default(0) @map("board_position")
   parentTaskId    String?      @map("parent_task_id")
   milestoneId     String?      @map("milestone_id")
+  recurrenceId    String?      @map("recurrence_id")
+  recurrenceOccurrenceDate DateTime? @map("recurrence_occurrence_date") @db.Date
   archivedAt      DateTime?    @map("archived_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
@@ -426,6 +435,7 @@ model Task {
   parentTask Task?                 @relation("TaskSubtasks", fields: [parentTaskId], references: [id], onDelete: Restrict)
   subtasks   Task[]                @relation("TaskSubtasks")
   milestone  ProjectMilestone?     @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  recurrence TaskRecurrence?       @relation("RecurrenceGeneratedTasks", fields: [recurrenceId], references: [id], onDelete: SetNull)
   labels     TaskLabel[]
   comments   TaskComment[]
   attachments TaskAttachment[]
@@ -435,6 +445,7 @@ model Task {
   blockedByRelations TaskDependency[] @relation("TaskBlockedBy")
   notifications Notification[]
   dueDateReminders TaskDueDateReminder[]
+  recurrenceInstances TaskRecurrenceInstance[]
 
   @@unique([projectId, key])
   @@unique([id, projectId])
@@ -448,6 +459,7 @@ model Task {
   @@index([projectId, parentTaskId, archivedAt, createdAt, id], map: "tasks_project_parent_archived_created_id_idx")
   @@index([projectId, milestoneId, archivedAt], map: "tasks_project_milestone_archived_idx")
   @@index([milestoneId], map: "tasks_milestone_id_idx")
+  @@index([recurrenceId, createdAt], map: "tasks_recurrence_id_created_at_idx")
   @@map("tasks")
 }
 
@@ -700,6 +712,7 @@ enum OutboxEventType {
   ATTACHMENT_PENDING_CLEANUP
   TASK_DUE_REMINDER_DISPATCH
   NOTIFICATION_EMAIL_SEND
+  TASK_RECURRENCE_DISPATCH
 
   @@map("outbox_event_type")
 }
@@ -822,3 +835,116 @@ model SavedView {
 }
 
 
+
+enum TaskRecurrenceFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+
+  @@map("task_recurrence_frequency")
+}
+
+enum TaskRecurrenceEndType {
+  NEVER
+  ON_DATE
+  AFTER_OCCURRENCES
+
+  @@map("task_recurrence_end_type")
+}
+
+enum TaskRecurrenceStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+
+  @@map("task_recurrence_status")
+}
+
+enum TaskRecurrenceInstanceStatus {
+  GENERATED
+  SKIPPED
+
+  @@map("task_recurrence_instance_status")
+}
+
+model TaskRecurrence {
+  id              String                  @id @default(cuid())
+  workspaceId     String                  @map("workspace_id")
+  projectId       String                  @map("project_id")
+  createdByUserId String?                 @map("created_by_user_id")
+  title           String                  @db.VarChar(200)
+  description     String?                 @db.VarChar(5000)
+  priority        TaskPriority            @default(MEDIUM)
+  estimate        Int?
+  assigneeId      String?                 @map("assignee_id")
+  dueOffsetDays   Int                     @default(0) @map("due_offset_days")
+  frequency       TaskRecurrenceFrequency
+  interval        Int                     @default(1)
+  daysOfWeek      Json?                   @map("days_of_week")
+  dayOfMonth      Int?                    @map("day_of_month")
+  timeZone        String                  @default("UTC") @map("time_zone") @db.VarChar(64)
+  startDate       DateTime                @map("start_date") @db.Date
+  endType         TaskRecurrenceEndType   @default(NEVER) @map("end_type")
+  endDate         DateTime?               @map("end_date") @db.Date
+  maxOccurrences  Int?                    @map("max_occurrences")
+  status          TaskRecurrenceStatus    @default(ACTIVE)
+  pausedReason    String?                 @map("paused_reason") @db.VarChar(100)
+  nextOccurrenceAt DateTime?              @map("next_occurrence_at")
+  lastGeneratedAt DateTime?               @map("last_generated_at")
+  occurrenceCount Int                     @default(0) @map("occurrence_count")
+  createdAt       DateTime                @default(now()) @map("created_at")
+  updatedAt       DateTime                @updatedAt @map("updated_at")
+  endedAt         DateTime?               @map("ended_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User?     @relation("TaskRecurrenceCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  assignee  User?     @relation("TaskRecurrenceAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  labels    TaskRecurrenceLabel[]
+  instances TaskRecurrenceInstance[]
+  generatedTasks Task[] @relation("RecurrenceGeneratedTasks")
+
+  @@index([projectId, status, nextOccurrenceAt], map: "task_recurrences_project_status_next_idx")
+  @@index([workspaceId, projectId, createdAt, id], map: "task_recurrences_workspace_project_created_idx")
+  @@index([createdByUserId], map: "task_recurrences_created_by_idx")
+  @@map("task_recurrences")
+}
+
+model TaskRecurrenceLabel {
+  recurrenceId String @map("recurrence_id")
+  labelId      String @map("label_id")
+  projectId    String @map("project_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  recurrence TaskRecurrence @relation(fields: [recurrenceId], references: [id], onDelete: Cascade)
+  label      ProjectLabel   @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([recurrenceId, labelId])
+  @@index([labelId])
+  @@index([projectId])
+  @@map("task_recurrence_labels")
+}
+
+model TaskRecurrenceInstance {
+  id             String                       @id @default(cuid())
+  recurrenceId   String                       @map("recurrence_id")
+  workspaceId    String                       @map("workspace_id")
+  projectId      String                       @map("project_id")
+  occurrenceDate DateTime                     @map("occurrence_date") @db.Date
+  scheduledFor   DateTime                     @map("scheduled_for")
+  taskId         String?                      @map("task_id")
+  status         TaskRecurrenceInstanceStatus @default(GENERATED)
+  skipReason     String?                      @map("skip_reason") @db.VarChar(100)
+  warnings       Json?
+  createdAt      DateTime                     @default(now()) @map("created_at")
+
+  recurrence TaskRecurrence @relation(fields: [recurrenceId], references: [id], onDelete: Cascade)
+  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project    Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task       Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@unique([recurrenceId, occurrenceDate], map: "task_recurrence_instances_recurrence_occurrence_key")
+  @@index([projectId, createdAt], map: "task_recurrence_instances_project_created_idx")
+  @@index([taskId], map: "task_recurrence_instances_task_id_idx")
+  @@map("task_recurrence_instances")
+}

@@ -48,6 +48,14 @@ export interface TaskDependencySummary {
   blockingCount: number;
 }
 
+export interface TaskRecurrenceSummary {
+  id: string;
+  title: string;
+  frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  interval: number;
+  status: 'ACTIVE' | 'PAUSED' | 'ENDED';
+}
+
 /** Task detail DTO. Timestamps are ISO strings; dates are `YYYY-MM-DD` or null. */
 export interface Task {
   id: string;
@@ -70,6 +78,9 @@ export interface Task {
   parent: TaskParentSummary | null;
   milestoneId: string | null;
   milestone: TaskMilestoneSummary | null;
+  recurrenceId?: string | null;
+  recurrenceOccurrenceDate?: string | null;
+  recurrence?: TaskRecurrenceSummary | null;
   subtaskProgress: SubtaskProgress;
   dependencySummary: TaskDependencySummary;
   commentCount: number;

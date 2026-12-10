@@ -14,6 +14,7 @@ import { ProjectForm } from '@/components/projects/project-form';
 import { ProjectActivityFeed } from '@/components/projects/project-activity-feed';
 import { ProjectAnalyticsPanel } from '@/components/analytics/project-analytics-panel';
 import { ProjectMilestonesPanel } from '@/components/projects/project-milestones-panel';
+import { RecurringTasksPanel } from '@/components/projects/recurring-tasks-panel';
 import { ProjectLabelsPanel } from '@/components/projects/project-labels-panel';
 import { ProjectMembersPanel } from '@/components/projects/project-members-panel';
 import { TaskForm } from '@/components/tasks/task-form';
@@ -354,6 +355,13 @@ export function ProjectDetailPage() {
       </Card>
 
       <ProjectMilestonesPanel
+        workspaceId={workspaceId}
+        projectId={projectId}
+        canManage={canManage}
+        isArchivedProject={isArchived}
+      />
+
+      <RecurringTasksPanel
         workspaceId={workspaceId}
         projectId={projectId}
         canManage={canManage}

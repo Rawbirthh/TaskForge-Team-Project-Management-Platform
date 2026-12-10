@@ -13,6 +13,7 @@ import { handleInvitationEmailSend } from './jobs/handlers/invitation-email.hand
 import { handleAttachmentPendingCleanup } from './jobs/handlers/attachment-cleanup.handler.js';
 import { handleNotificationEmailSend } from './jobs/handlers/notification-email-send.handler.js';
 import { handleDueDateReminderDispatch } from './jobs/handlers/due-date-reminder-dispatch.handler.js';
+import { handleTaskRecurrenceDispatch } from './jobs/handlers/task-recurrence-dispatch.handler.js';
 import { createOutboxEvent } from './services/outbox.service.js';
 
 async function main(): Promise<void> {
@@ -46,6 +47,9 @@ async function main(): Promise<void> {
       }
       if (job.name === 'due-date-reminder-dispatch') {
         return handleDueDateReminderDispatch(job.data);
+      }
+      if (job.name === 'task-recurrence-dispatch') {
+        return handleTaskRecurrenceDispatch(job.data);
       }
       throw new Error(`Unknown maintenance job: ${job.name}`);
     },
@@ -82,6 +86,27 @@ async function main(): Promise<void> {
       { intervalMs: env.REMINDER_DISPATCH_INTERVAL_MS },
       'Due-date reminder dispatch scheduled',
     );
+  }
+
+  // Feature 37: periodic recurring-task dispatch (durable recurrence rows -> task generation)
+  {
+    const enqueueRecurrenceDispatch = async () => {
+      await createOutboxEvent({
+        type: 'TASK_RECURRENCE_DISPATCH',
+        dedupeKey: `task-recurrence-dispatch:${Math.floor(Date.now() / 60000)}`,
+        payload: { v: 1, trigger: 'SCHEDULED', limit: 100 },
+      });
+    };
+    void enqueueRecurrenceDispatch().catch((err) =>
+      logger.error({ err }, 'Initial task recurrence dispatch enqueue failed'),
+    );
+    const recurrenceTimer = setInterval(() => {
+      void enqueueRecurrenceDispatch().catch((err) =>
+        logger.error({ err }, 'Task recurrence dispatch enqueue failed'),
+      );
+    }, 60_000);
+    recurrenceTimer.unref?.();
+    logger.info({ intervalMs: 60_000 }, 'Task recurrence dispatch scheduled');
   }
 
   // Schedule attachment cleanup (idempotent handler). Uses interval to avoid BullMQ scheduler API drift.

@@ -67,6 +67,11 @@ const taskSelect = {
   milestone: {
     select: { id: true, name: true, status: true, targetDate: true },
   },
+  recurrenceId: true,
+  recurrenceOccurrenceDate: true,
+  recurrence: {
+    select: { id: true, title: true, frequency: true, interval: true, status: true },
+  },
   archivedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -100,6 +105,11 @@ const taskListItemSelect = {
   milestoneId: true,
   milestone: {
     select: { id: true, name: true, status: true, targetDate: true },
+  },
+  recurrenceId: true,
+  recurrenceOccurrenceDate: true,
+  recurrence: {
+    select: { id: true, title: true, frequency: true, interval: true, status: true },
   },
   archivedAt: true,
   createdAt: true,
@@ -138,6 +148,15 @@ interface TaskRow {
     status: 'OPEN' | 'COMPLETED' | 'ARCHIVED';
     targetDate: Date | null;
   } | null;
+  recurrenceId: string | null;
+  recurrenceOccurrenceDate: Date | null;
+  recurrence: {
+    id: string;
+    title: string;
+    frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+    interval: number;
+    status: 'ACTIVE' | 'PAUSED' | 'ENDED';
+  } | null;
   archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -175,6 +194,14 @@ export interface TaskDependencySummaryDto {
   blockingCount: number;
 }
 
+export interface TaskRecurrenceSummaryDto {
+  id: string;
+  title: string;
+  frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  interval: number;
+  status: 'ACTIVE' | 'PAUSED' | 'ENDED';
+}
+
 export interface TaskDto {
   id: string;
   workspaceId: string;
@@ -202,6 +229,9 @@ export interface TaskDto {
   parent: TaskParentSummaryDto | null;
   milestoneId: string | null;
   milestone: TaskMilestoneSummaryDto | null;
+  recurrenceId: string | null;
+  recurrenceOccurrenceDate: string | null;
+  recurrence: TaskRecurrenceSummaryDto | null;
   subtaskProgress: SubtaskProgressDto;
   dependencySummary: TaskDependencySummaryDto;
   commentCount: number;
@@ -297,6 +327,17 @@ function toBaseDto(row: TaskListRow): TaskListItemDto {
           name: row.milestone.name,
           status: row.milestone.status,
           targetDate: toDateOnly(row.milestone.targetDate),
+        }
+      : null,
+    recurrenceId: row.recurrenceId,
+    recurrenceOccurrenceDate: toDateOnly(row.recurrenceOccurrenceDate),
+    recurrence: row.recurrence
+      ? {
+          id: row.recurrence.id,
+          title: row.recurrence.title,
+          frequency: row.recurrence.frequency,
+          interval: row.recurrence.interval,
+          status: row.recurrence.status,
         }
       : null,
     archivedAt: row.archivedAt === null ? null : row.archivedAt.toISOString(),

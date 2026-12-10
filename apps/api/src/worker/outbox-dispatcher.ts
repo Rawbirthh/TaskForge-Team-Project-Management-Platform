@@ -20,6 +20,7 @@ export async function dispatchQueueBackedOutboxOnce(
       'ATTACHMENT_PENDING_CLEANUP',
       'TASK_DUE_REMINDER_DISPATCH',
       'NOTIFICATION_EMAIL_SEND',
+      'TASK_RECURRENCE_DISPATCH',
     ],
     limit,
     workerId,
@@ -54,6 +55,14 @@ export async function dispatchQueueBackedOutboxOnce(
         });
       } else if (event.type === 'NOTIFICATION_EMAIL_SEND') {
         await queues.email.add('notification-email-send', event.payload, {
+          jobId: event.id,
+          attempts: env.JOB_DEFAULT_ATTEMPTS,
+          backoff: { type: 'exponential', delay: env.JOB_DEFAULT_BACKOFF_MS },
+          removeOnComplete: 1000,
+          removeOnFail: 5000,
+        });
+      } else if (event.type === 'TASK_RECURRENCE_DISPATCH') {
+        await queues.maintenance.add('task-recurrence-dispatch', event.payload, {
           jobId: event.id,
           attempts: env.JOB_DEFAULT_ATTEMPTS,
           backoff: { type: 'exponential', delay: env.JOB_DEFAULT_BACKOFF_MS },

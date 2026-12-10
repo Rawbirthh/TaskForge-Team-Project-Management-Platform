@@ -6,6 +6,7 @@ export const outboxEventTypeSchema = z.enum([
   'ATTACHMENT_PENDING_CLEANUP',
   'TASK_DUE_REMINDER_DISPATCH',
   'NOTIFICATION_EMAIL_SEND',
+  'TASK_RECURRENCE_DISPATCH',
 ]);
 
 export type OutboxEventTypeValue = z.infer<typeof outboxEventTypeSchema>;
@@ -46,6 +47,14 @@ export const taskDueReminderDispatchPayloadSchema = z.object({
 
 export type TaskDueReminderDispatchPayload = z.infer<typeof taskDueReminderDispatchPayloadSchema>;
 
+export const taskRecurrenceDispatchPayloadSchema = z.object({
+  v: z.literal(1),
+  trigger: z.enum(['SCHEDULED', 'MANUAL', 'CATCHUP']),
+  limit: z.number().int().min(1).max(200).default(100),
+});
+
+export type TaskRecurrenceDispatchPayload = z.infer<typeof taskRecurrenceDispatchPayloadSchema>;
+
 export const notificationEmailTemplateDataSchema = z
   .object({
     taskKey: z.string().max(32).optional(),
@@ -80,6 +89,7 @@ export const outboxPayloadByType = {
   ATTACHMENT_PENDING_CLEANUP: attachmentPendingCleanupPayloadSchema,
   TASK_DUE_REMINDER_DISPATCH: taskDueReminderDispatchPayloadSchema,
   NOTIFICATION_EMAIL_SEND: notificationEmailSendPayloadSchema,
+  TASK_RECURRENCE_DISPATCH: taskRecurrenceDispatchPayloadSchema,
 } as const;
 
 export function parseOutboxPayload(type: OutboxEventTypeValue, payload: unknown) {

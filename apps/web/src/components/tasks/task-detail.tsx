@@ -130,6 +130,18 @@ export function TaskDetail({
               </span>
             </p>
           ) : null}
+          {task.recurrence ? (
+            <p className="mt-2 text-sm text-muted">
+              Recurring: <span className="font-medium text-ink">{task.recurrence.title}</span>{' '}
+              <span className="text-xs">
+                ({task.recurrence.frequency.toLowerCase()} x{task.recurrence.interval},{' '}
+                {task.recurrence.status.toLowerCase()})
+              </span>
+              {task.recurrenceOccurrenceDate ? (
+                <span className="text-xs"> · occurrence {task.recurrenceOccurrenceDate}</span>
+              ) : null}
+            </p>
+          ) : null}
           <div className="mt-2">
             {task.dependencySummary.blockedByIncompleteCount > 0 ? (
               <Badge variant="warning">
