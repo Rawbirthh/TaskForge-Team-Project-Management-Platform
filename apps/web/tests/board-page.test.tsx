@@ -187,6 +187,7 @@ describe('TaskBoardPage (Feature 17)', () => {
         status: { id: 's1', key: 'TODO', name: 'To Do', category: 'TODO', color: '#64748b' },
         parent: null,
         subtaskProgress: { total: 0, completed: 0 },
+        dependencySummary: { blockedByIncompleteCount: 0, blockingCount: 0 },
         commentCount: 0,
         watcherCount: 0,
         isWatching: false,

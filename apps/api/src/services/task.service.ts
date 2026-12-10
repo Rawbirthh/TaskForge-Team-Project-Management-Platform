@@ -29,6 +29,7 @@ import {
   getTaskWatcherSummary,
   listEligibleTaskWatcherRecipientIds,
 } from './task-watcher.service.js';
+import { getTaskDependencySummary } from './task-dependency.service.js';
 import { publishTaskChanged } from '../realtime/task-realtime.publisher.js';
 import { createNotificationsForRecipients } from './notification.service.js';
 import type {
@@ -169,6 +170,11 @@ export interface SubtaskProgressDto {
   completed: number;
 }
 
+export interface TaskDependencySummaryDto {
+  blockedByIncompleteCount: number;
+  blockingCount: number;
+}
+
 export interface TaskDto {
   id: string;
   workspaceId: string;
@@ -197,6 +203,7 @@ export interface TaskDto {
   milestoneId: string | null;
   milestone: TaskMilestoneSummaryDto | null;
   subtaskProgress: SubtaskProgressDto;
+  dependencySummary: TaskDependencySummaryDto;
   commentCount: number;
   watcherCount: number;
   isWatching: boolean;
@@ -212,7 +219,13 @@ export interface TaskResult {
 /** Public list DTO: the detail DTO minus the heavy `description` field and detail-only relations. */
 export type TaskListItemDto = Omit<
   TaskDto,
-  'description' | 'parent' | 'subtaskProgress' | 'commentCount' | 'watcherCount' | 'isWatching'
+  | 'description'
+  | 'parent'
+  | 'subtaskProgress'
+  | 'dependencySummary'
+  | 'commentCount'
+  | 'watcherCount'
+  | 'isWatching'
 >;
 
 export interface TaskListResult {
@@ -297,6 +310,7 @@ function toDto(
   subtaskProgress: SubtaskProgressDto,
   commentCount: number,
   watcherSummary: { watcherCount: number; isWatching: boolean },
+  dependencySummary: TaskDependencySummaryDto,
 ): TaskDto {
   return {
     description: row.description,
@@ -311,6 +325,7 @@ function toDto(
         }
       : null,
     subtaskProgress,
+    dependencySummary,
     commentCount,
     watcherCount: watcherSummary.watcherCount,
     isWatching: watcherSummary.isWatching,
@@ -649,12 +664,13 @@ async function toTaskResult(
   actorUserId: string,
 ): Promise<TaskResult> {
   const task = await findTask(taskId, projectId);
-  const [subtaskProgress, commentCount, watcherSummary] = await Promise.all([
+  const [subtaskProgress, commentCount, watcherSummary, dependencySummary] = await Promise.all([
     getSubtaskProgress(prisma, projectId, taskId),
     getCommentCount(task.workspaceId, projectId, taskId),
     getTaskWatcherSummary(task.id, actorUserId),
+    getTaskDependencySummary(task.workspaceId, projectId, taskId),
   ]);
-  return { task: toDto(task, subtaskProgress, commentCount, watcherSummary) };
+  return { task: toDto(task, subtaskProgress, commentCount, watcherSummary, dependencySummary) };
 }
 
 export async function getTask(
@@ -796,7 +812,13 @@ export async function createTask(
       }
 
       return {
-        task: toDto(row, { total: 0, completed: 0 }, 0, { watcherCount: 0, isWatching: false }),
+        task: toDto(
+          row,
+          { total: 0, completed: 0 },
+          0,
+          { watcherCount: 0, isWatching: false },
+          { blockedByIncompleteCount: 0, blockingCount: 0 },
+        ),
       };
     } catch (error) {
       if (isTaskKeyCollision(error)) {

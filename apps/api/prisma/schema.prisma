@@ -51,6 +51,7 @@ model User {
   uploadedTaskAttachments      TaskAttachment[]      @relation("TaskAttachmentUploader")
   taskActivitiesActed          TaskActivity[]        @relation("TaskActivityActor")
   taskWatchers                 TaskWatcher[]
+  createdTaskDependencies      TaskDependency[]      @relation("TaskDependencyCreatedBy")
   notificationsReceived        Notification[]        @relation("NotificationRecipient")
   notificationsActed           Notification[]        @relation("NotificationActor")
   notificationPreference       UserNotificationPreference?
@@ -110,6 +111,7 @@ model Workspace {
   taskAttachments TaskAttachment[]
   taskActivities TaskActivity[]
   taskWatchers   TaskWatcher[]
+  taskDependencies TaskDependency[]
   notifications  Notification[]
   taskDueDateReminders TaskDueDateReminder[]
   savedViews           SavedView[]
@@ -255,6 +257,7 @@ model Project {
   taskAttachments     TaskAttachment[]
   taskActivities      TaskActivity[]
   taskWatchers        TaskWatcher[]
+  taskDependencies    TaskDependency[] @relation("ProjectTaskDependencies")
   notifications       Notification[]
   taskDueDateReminders TaskDueDateReminder[]
 
@@ -428,6 +431,8 @@ model Task {
   attachments TaskAttachment[]
   activities TaskActivity[]
   watchers   TaskWatcher[]
+  blockingRelations TaskDependency[] @relation("TaskBlocking")
+  blockedByRelations TaskDependency[] @relation("TaskBlockedBy")
   notifications Notification[]
   dueDateReminders TaskDueDateReminder[]
 
@@ -519,6 +524,8 @@ enum TaskActivityEventType {
   TASK_COMMENT_CREATED
   TASK_ATTACHMENT_ADDED
   TASK_ATTACHMENT_REMOVED
+  TASK_DEPENDENCY_ADDED
+  TASK_DEPENDENCY_REMOVED
   PROJECT_MEMBER_ADDED
   PROJECT_MEMBER_ROLE_CHANGED
   PROJECT_MEMBER_REMOVED
@@ -565,6 +572,35 @@ model TaskActivity {
   @@index([projectId, createdAt, id])
   @@index([workspaceId, createdAt])
   @@map("task_activities")
+}
+
+enum TaskDependencyType {
+  BLOCKS
+
+  @@map("task_dependency_type")
+}
+
+model TaskDependency {
+  id              String             @id @default(cuid())
+  workspaceId     String             @map("workspace_id")
+  projectId       String             @map("project_id")
+  blockerTaskId   String             @map("blocker_task_id")
+  blockedTaskId   String             @map("blocked_task_id")
+  type            TaskDependencyType @default(BLOCKS)
+  createdByUserId String             @map("created_by_user_id")
+  createdAt       DateTime           @default(now()) @map("created_at")
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project     Project   @relation("ProjectTaskDependencies", fields: [projectId], references: [id], onDelete: Cascade)
+  blockerTask Task      @relation("TaskBlocking", fields: [blockerTaskId], references: [id], onDelete: Restrict)
+  blockedTask Task      @relation("TaskBlockedBy", fields: [blockedTaskId], references: [id], onDelete: Restrict)
+  createdBy   User      @relation("TaskDependencyCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([blockerTaskId, blockedTaskId], map: "task_dependencies_blocker_blocked_unique")
+  @@index([projectId, blockerTaskId], map: "task_dependencies_project_blocker_idx")
+  @@index([projectId, blockedTaskId], map: "task_dependencies_project_blocked_idx")
+  @@index([workspaceId, projectId], map: "task_dependencies_workspace_project_idx")
+  @@map("task_dependencies")
 }
 
 enum TaskAttachmentStatus {

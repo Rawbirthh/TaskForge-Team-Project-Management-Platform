@@ -28,6 +28,18 @@ export type TaskActivityMetadata =
     }
   | { commentId: string }
   | { attachmentId: string; fileName: string; contentType: string; sizeBytes: number }
+  | {
+      dependencyId: string;
+      relation: 'BLOCKED_BY' | 'BLOCKING';
+      relatedTaskId: string;
+      relatedTaskKey: string;
+      relatedTaskTitle: string;
+      relatedTaskStatusCategory: 'TODO' | 'IN_PROGRESS' | 'DONE';
+      blockerTaskId: string;
+      blockedTaskId: string;
+      targetTaskKey?: string;
+      targetTaskStatusCategory?: 'TODO' | 'IN_PROGRESS' | 'DONE';
+    }
   | { targetUserId: string; targetDisplayName: string; role: string }
   | { targetUserId: string; targetDisplayName: string; fromRole: string; toRole: string }
   | Record<string, never>

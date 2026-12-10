@@ -1,5 +1,5 @@
 ﻿import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { archiveTask, restoreTask } from '@/features/projects/task-api';
@@ -12,7 +12,9 @@ import { TaskCommentsSection } from '@/components/tasks/task-comments-section';
 import { TaskAttachmentsSection } from '@/components/tasks/task-attachments-section';
 import { TaskActivitySection } from '@/components/tasks/task-activity-section';
 import { TaskWatchersSection } from '@/components/tasks/task-watchers-section';
+import { TaskDependenciesSection } from '@/components/tasks/task-dependencies-section';
 import { canWriteTasks, invalidateTaskData } from '@/components/tasks/task-utils';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -74,6 +76,7 @@ export function TaskDetail({
   isProjectArchived,
 }: TaskDetailProps) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const canWrite = canWriteTasks(access);
   const projectEditable = canWrite && !isProjectArchived;
@@ -127,6 +130,16 @@ export function TaskDetail({
               </span>
             </p>
           ) : null}
+          <div className="mt-2">
+            {task.dependencySummary.blockedByIncompleteCount > 0 ? (
+              <Badge variant="warning">
+                Blocked by {task.dependencySummary.blockedByIncompleteCount} incomplete task
+                {task.dependencySummary.blockedByIncompleteCount === 1 ? '' : 's'}
+              </Badge>
+            ) : (
+              <Badge variant="neutral">No blocking dependencies</Badge>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <TaskStatusControl
@@ -237,6 +250,18 @@ export function TaskDetail({
         parentTaskId={task.id}
         canCreate={projectEditable && task.parentTaskId === null}
         isArchivedParent={task.archivedAt !== null}
+      />
+
+      <TaskDependenciesSection
+        workspaceId={workspaceId}
+        projectId={projectId}
+        taskId={task.id}
+        canWrite={taskEditable}
+        onOpenTask={(id) => {
+          void navigate(
+            `/app/projects/${projectId}/tasks/${id}?workspaceId=${encodeURIComponent(workspaceId)}`,
+          );
+        }}
       />
 
       <TaskAttachmentsSection

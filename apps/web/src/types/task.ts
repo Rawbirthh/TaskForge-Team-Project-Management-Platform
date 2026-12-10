@@ -43,6 +43,11 @@ export interface SubtaskProgress {
   completed: number;
 }
 
+export interface TaskDependencySummary {
+  blockedByIncompleteCount: number;
+  blockingCount: number;
+}
+
 /** Task detail DTO. Timestamps are ISO strings; dates are `YYYY-MM-DD` or null. */
 export interface Task {
   id: string;
@@ -66,6 +71,7 @@ export interface Task {
   milestoneId: string | null;
   milestone: TaskMilestoneSummary | null;
   subtaskProgress: SubtaskProgress;
+  dependencySummary: TaskDependencySummary;
   commentCount: number;
   watcherCount: number;
   isWatching: boolean;
@@ -114,7 +120,13 @@ export interface MoveTaskInput {
 /** List view DTO: the detail DTO minus the heavy `description` field and detail-only relations. */
 export type TaskListItem = Omit<
   Task,
-  'description' | 'parent' | 'subtaskProgress' | 'commentCount' | 'watcherCount' | 'isWatching'
+  | 'description'
+  | 'parent'
+  | 'subtaskProgress'
+  | 'dependencySummary'
+  | 'commentCount'
+  | 'watcherCount'
+  | 'isWatching'
 >;
 
 export type TaskListSort = 'createdAt' | 'updatedAt' | 'dueDate' | 'priority' | 'key';

@@ -1,4 +1,4 @@
-﻿import { apiRequest } from '@/lib/api-client';
+import { apiRequest } from '@/lib/api-client';
 import type {
   CreateTaskInput,
   MoveTaskInput,
@@ -11,6 +11,11 @@ import type {
   UpdateTaskInput,
 } from '@/types/task';
 import type { TaskWatchState, TaskWatcherListResult } from '@/types/task-watcher';
+import type {
+  CreateTaskDependencyInput,
+  TaskDependencyDto,
+  TaskDependencyListResult,
+} from '@/types/task-dependency';
 
 function taskPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projects/${projectId}/tasks`;
@@ -178,4 +183,43 @@ export function unwatchTask(
   return apiRequest<TaskWatchState>(`${taskPath(workspaceId, projectId)}/${taskId}/watch`, {
     method: 'DELETE',
   });
+}
+
+export function listTaskDependencies(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  limitPerSide = 50,
+): Promise<TaskDependencyListResult> {
+  const params = new URLSearchParams({ limitPerSide: String(limitPerSide) });
+  return apiRequest<TaskDependencyListResult>(
+    `${taskPath(workspaceId, projectId)}/${taskId}/dependencies?${params.toString()}`,
+  );
+}
+
+export function createTaskDependency(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  input: CreateTaskDependencyInput,
+): Promise<{ dependency: TaskDependencyDto }> {
+  return apiRequest<{ dependency: TaskDependencyDto }>(
+    `${taskPath(workspaceId, projectId)}/${taskId}/dependencies`,
+    {
+      method: 'POST',
+      body: input,
+    },
+  );
+}
+
+export function deleteTaskDependency(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  dependencyId: string,
+): Promise<{ deleted: true; dependencyId: string }> {
+  return apiRequest<{ deleted: true; dependencyId: string }>(
+    `${taskPath(workspaceId, projectId)}/${taskId}/dependencies/${dependencyId}`,
+    { method: 'DELETE' },
+  );
 }
