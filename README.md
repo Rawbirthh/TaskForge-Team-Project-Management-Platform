@@ -1,4 +1,4 @@
-# TaskForge
+﻿# TaskForge
 
 TaskForge is a multi-tenant team project management platform. This repository currently contains the **verified foundation** for the roadmap in `project-overview.md`: a typed Express API, MySQL/MariaDB persistence with Prisma migrations, and a React + Vite application shell with shared accessible UI primitives. Authentication, workspaces, projects, tasks, and realtime features are intentionally not implemented yet.
 
@@ -64,9 +64,9 @@ pnpm install
 
 This machine has a XAMPP MariaDB 10.4 instance listening on port **3309**. TaskForge uses three dedicated databases so migrations and tests never touch each other:
 
-- `taskforge` — development
-- `taskforge_test` — isolated Vitest integration tests
-- `taskforge_shadow` — Prisma shadow database for `prisma migrate dev`
+- `taskforge` â€” development
+- `taskforge_test` â€” isolated Vitest integration tests
+- `taskforge_shadow` â€” Prisma shadow database for `prisma migrate dev`
 
 With an admin account in phpMyAdmin (or the MariaDB CLI), run:
 
@@ -151,10 +151,40 @@ Success responses use `{ "data": ... }`. Errors use `{ "error": { code, message,
 - Backend is authoritative: Zod validates `params`, `query`, `body`, and startup environment; parsed values are mapped explicitly into Prisma calls.
 - A single Prisma Client is reused across dev reloads and disconnected on shutdown.
 - Collection endpoints will be paginated when domain features add them; no unbounded `findMany()` is exposed.
-- CORS is an explicit origin allowlist; Helmet and a global rate limit are enabled. Cookie-based refresh endpoints will need CSRF protection when Feature 5 is added.
-- The API and committed MariaDB data are the source of truth. Socket.IO, background jobs, and S3 are feature-driven additions, not foundation dependencies.
+- CORS is an explicit origin allowlist; Helmet and a global rate limit are enabled. Cookie-authenticated refresh/logout endpoints use SameSite refresh cookies plus explicit origin/CSRF checks.
+- The API and committed MariaDB data are the source of truth. Socket.IO, background jobs, and local/S3-compatible storage are feature-driven additions; Redis is required only for the BullMQ worker.
 - Frontend server state lives in TanStack Query; React state is for local UI only. Access tokens are kept in memory, refresh tokens stay in HttpOnly cookies.
 
+
+## Production hardening and operations (Feature 41)
+
+### Environment and secrets
+- Keep `.env` files local and gitignored; commit only `.env.example` placeholders.
+- Required runtime secrets/config are validated at startup by Zod (`apps/api/src/config/env.ts`). The API fails fast with sanitized config errors.
+- Production must set explicit `CORS_ORIGINS`, strong `JWT_ACCESS_SECRET` (>= 32 chars), and real SMTP/storage/Redis settings as needed. Do not use localhost CORS origins in production.
+- Never log or expose passwords, tokens, cookies, Authorization headers, presigned URLs, or export object keys.
+
+### Health, logs, and worker visibility
+- Liveness: `GET /api/v1/health` (no dependency checks). Readiness: `GET /api/v1/health/ready` (verifies DB query/migration path).
+- Every response includes `X-Request-Id`; API errors return sanitized `{ error: { code, message, requestId, details? } }`.
+- Structured Pino logs redact auth/session/secret fields (see `apps/api/src/lib/logger.ts`).
+- Worker failures are logged with job name/id/attempt context (no secrets). Inspect/retry failed jobs:
+  - `pnpm --filter @taskforge/api jobs:inspect`
+  - `pnpm --filter @taskforge/api jobs:retry-failed`
+- Redis is required for the BullMQ worker (`pnpm --filter @taskforge/api worker:dev` / `worker:start`). API can run without Redis for non-worker flows.
+
+### Backup and restore (local/portfolio ops)
+- **MySQL/MariaDB (source of truth):** back up `taskforge` before risky changes. Example:
+  - Backup: `mysqldump --host=127.0.0.1 --port=3309 --user=taskforge -p --routines --triggers --single-transaction taskforge > taskforge-backup.sql`
+  - Restore (to an empty/target DB you intentionally choose): `mysql --host=127.0.0.1 --port=3309 --user=taskforge -p taskforge < taskforge-backup.sql`
+- Restore drill (safe): restore into a scratch DB (e.g. `taskforge_restore_drill`), run `pnpm --filter @taskforge/api db:status` with `DATABASE_URL` pointed at that DB, then drop the scratch DB. Do not restore over production/shared data.
+- **Attachment/export local storage:** back up `.data/attachments` and `.data/workspace-exports` together with DB backups when files matter. These contain private export artifacts/attachment objects; keep backups private.
+- **Migration order:** apply migrations before starting new app/worker code (`pnpm db:deploy` / CI release step), then restart API/worker.
+
+### Repeatable perf smoke (local)
+- Run with API running locally and a valid access token/workspace/project IDs (never commit tokens):
+  - `pnpm --filter @taskforge/api perf:smoke -- --baseUrl=http://localhost:4000 --token=<ACCESS_TOKEN> --workspaceId=<ID> --projectId=<ID>`
+- The script reports status/latency for health, project list, board, search, notifications, and analytics endpoints. It is a local smoke check, not a capacity benchmark.
 ## Verification status (2026-11-26)
 
 Verified in this environment:
@@ -169,7 +199,8 @@ Verified in this environment:
 
 Not yet verified:
 
-- `pnpm test:e2e` — Playwright browser binaries are not installed. Install them with `pnpm --filter @taskforge/web exec playwright install chromium` if you want the browser checks run.
-- Manual responsive/device review in a browser — not performed by the agent.
+- `pnpm test:e2e` â€” Playwright browser binaries are not installed. Install them with `pnpm --filter @taskforge/web exec playwright install chromium` if you want the browser checks run.
+- Manual responsive/device review in a browser â€” not performed by the agent.
 
 The OpenCode workflow configuration (`opencode.json`, `.opencode/`, `AGENTS.md`, `project-overview.md`, `memory.md`) is present in this repo. Feature work should follow `/architect` -> approval -> `/develop` in dependency order. Utility commands include `/remember save|restore` and `/push` (runs required checks, fixes failures when safe, reruns until green, then stage/commit/push current branch).
+

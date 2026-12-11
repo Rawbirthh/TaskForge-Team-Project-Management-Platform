@@ -23,7 +23,8 @@
     "db:migrate:test": "prisma migrate deploy --config prisma.test.config.ts",
     "db:status:test": "prisma migrate status --config prisma.test.config.ts",
     "db:studio": "prisma studio",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "perf:smoke": "tsx --env-file-if-exists=.env src/scripts/perf-smoke.ts"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "7.10.1",

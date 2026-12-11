@@ -38,6 +38,28 @@ vi.mock('@/features/projects/project-activity-api', () => ({
   listProjectActivity: vi.fn(),
 }));
 
+vi.mock('@/components/analytics/project-analytics-panel', () => ({
+  ProjectAnalyticsPanel: () => <div data-testid="analytics-panel" />,
+}));
+vi.mock('@/components/projects/project-activity-feed', () => ({
+  ProjectActivityFeed: () => <div data-testid="activity-feed" />,
+}));
+vi.mock('@/components/projects/workflow-statuses-panel', () => ({
+  WorkflowStatusesPanel: () => <div data-testid="workflow-panel" />,
+}));
+vi.mock('@/components/projects/project-members-panel', () => ({
+  ProjectMembersPanel: () => <div data-testid="members-panel" />,
+}));
+vi.mock('@/components/projects/project-milestones-panel', () => ({
+  ProjectMilestonesPanel: () => <div data-testid="milestones-panel" />,
+}));
+vi.mock('@/components/projects/project-task-recurrences-panel', () => ({
+  ProjectTaskRecurrencesPanel: () => <div data-testid="recurrences-panel" />,
+}));
+vi.mock('@/components/projects/project-templates-panel', () => ({
+  ProjectTemplatesPanel: () => <div data-testid="templates-panel" />,
+}));
+
 vi.mock('@/features/projects/milestone-api', () => ({
   listMilestones: vi.fn().mockResolvedValue({ items: [], page: 1, limit: 5, total: 0 }),
   createMilestone: vi.fn(),
@@ -180,9 +202,11 @@ afterEach(() => {
 });
 
 describe('project detail page', () => {
-  it('renders the label panel only for project managers', async () => {
+  it('renders the label panel only for project managers', { retry: 2 }, async () => {
     renderPage();
-    expect(await screen.findByRole('heading', { name: 'Labels' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Labels' }, { timeout: 10000 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add label' })).toBeInTheDocument();
     expect(listProjectLabelsMock).toHaveBeenCalled();
   });

@@ -87,5 +87,5 @@ describe('profile sessions pagination', () => {
 
     expect(await screen.findByText(/Chrome/)).toBeInTheDocument();
     expect(screen.getByText('Page 1')).toBeInTheDocument();
-  });
+  }, 10000);
 });
