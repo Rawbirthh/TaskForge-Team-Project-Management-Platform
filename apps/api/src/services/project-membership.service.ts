@@ -14,6 +14,7 @@ import type {
 import { recordTaskActivity } from './task-activity.service.js';
 import { evictRealtimeUserFromProject } from '../realtime/realtime-eviction.js';
 import { createNotificationsForRecipients } from './notification.service.js';
+import { recordWorkspaceAuditEvent } from './audit-log.service.js';
 
 export interface ProjectMemberDto {
   id: string;
@@ -190,6 +191,7 @@ export async function addProjectMember(
   projectId: string,
   actorUserId: string,
   input: AddProjectMemberInput,
+  options?: { requestId?: string | null },
 ): Promise<ProjectMemberDto> {
   const result = await prisma.$transaction(async (tx) => {
     const access = await assertCanManageProjectMembers(workspaceId, projectId, actorUserId, tx);
@@ -285,6 +287,21 @@ export async function addProjectMember(
       },
     });
 
+    await recordWorkspaceAuditEvent(tx, {
+      workspaceId,
+      actorUserId,
+      action: 'PROJECT_ACCESS_ADDED',
+      targetType: 'PROJECT_MEMBERSHIP',
+      targetId: row.id,
+      requestId: options?.requestId ?? null,
+      metadata: {
+        projectId,
+        projectMembershipId: row.id,
+        targetUserId: row.userId,
+        role: row.role,
+      },
+    });
+
     return {
       dto: toMemberDto({
         id: row.id,
@@ -334,6 +351,7 @@ export async function updateProjectMember(
   membershipId: string,
   actorUserId: string,
   input: { role: 'MANAGER' | 'CONTRIBUTOR' | 'VIEWER' },
+  options?: { requestId?: string | null },
 ): Promise<ProjectMemberDto> {
   const result = await prisma.$transaction(async (tx) => {
     const access = await assertCanManageProjectMembers(workspaceId, projectId, actorUserId, tx);
@@ -408,6 +426,22 @@ export async function updateProjectMember(
           toRole: updated.role,
         },
       });
+
+      await recordWorkspaceAuditEvent(tx, {
+        workspaceId,
+        actorUserId,
+        action: 'PROJECT_ACCESS_ROLE_CHANGED',
+        targetType: 'PROJECT_MEMBERSHIP',
+        targetId: updated.id,
+        requestId: options?.requestId ?? null,
+        metadata: {
+          projectId,
+          projectMembershipId: updated.id,
+          targetUserId: updated.userId,
+          oldRole: row.role,
+          newRole: updated.role,
+        },
+      });
     }
 
     return {
@@ -461,6 +495,7 @@ export async function removeProjectMember(
   projectId: string,
   membershipId: string,
   actorUserId: string,
+  options?: { requestId?: string | null },
 ): Promise<void> {
   const removedUserId = await prisma.$transaction(async (tx) => {
     const access = await assertCanManageProjectMembers(workspaceId, projectId, actorUserId, tx);
@@ -505,6 +540,21 @@ export async function removeProjectMember(
       metadata: {
         targetUserId: removed.userId,
         targetDisplayName: removed.user.displayName,
+        role: removed.role,
+      },
+    });
+
+    await recordWorkspaceAuditEvent(tx, {
+      workspaceId,
+      actorUserId,
+      action: 'PROJECT_ACCESS_REMOVED',
+      targetType: 'PROJECT_MEMBERSHIP',
+      targetId: removed.id,
+      requestId: options?.requestId ?? null,
+      metadata: {
+        projectId,
+        projectMembershipId: removed.id,
+        targetUserId: removed.userId,
         role: removed.role,
       },
     });

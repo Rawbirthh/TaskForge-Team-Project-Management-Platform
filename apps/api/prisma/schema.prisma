@@ -62,6 +62,7 @@ model User {
   taskChecklistItemsCreated    TaskChecklistItem[]   @relation("TaskChecklistCreatedBy")
   taskChecklistItemsCompleted  TaskChecklistItem[]   @relation("TaskChecklistCompletedBy")
   savedViews                   SavedView[]
+  workspaceAuditActions        WorkspaceAuditLog[]   @relation("WorkspaceAuditActor")
 
   @@map("users")
 }
@@ -124,6 +125,7 @@ model Workspace {
   projectTemplates     ProjectTemplate[]
   taskChecklistItems   TaskChecklistItem[]
   savedViews           SavedView[]
+  auditLogs            WorkspaceAuditLog[]
 
   @@map("workspaces")
 }
@@ -212,6 +214,61 @@ model WorkspaceInvitation {
   @@index([workspaceId, email])
   @@index([workspaceId, createdAt])
   @@map("workspace_invitations")
+}
+
+enum WorkspaceAuditAction {
+  WORKSPACE_SETTINGS_UPDATED
+  WORKSPACE_OWNERSHIP_TRANSFERRED
+  WORKSPACE_MEMBER_ROLE_CHANGED
+  WORKSPACE_MEMBER_SUSPENDED
+  WORKSPACE_MEMBER_REACTIVATED
+  WORKSPACE_MEMBER_REMOVED
+  WORKSPACE_INVITATION_CREATED
+  WORKSPACE_INVITATION_RESENT
+  WORKSPACE_INVITATION_REVOKED
+  PROJECT_ACCESS_ADDED
+  PROJECT_ACCESS_ROLE_CHANGED
+  PROJECT_ACCESS_REMOVED
+  WORKSPACE_EXPORT_REQUESTED
+  WORKSPACE_ARCHIVE_REQUESTED
+  WORKSPACE_DELETION_REQUESTED
+  AUDIT_LOG_VIEWED
+
+  @@map("workspace_audit_action")
+}
+
+enum WorkspaceAuditTargetType {
+  WORKSPACE
+  WORKSPACE_MEMBERSHIP
+  WORKSPACE_INVITATION
+  PROJECT_MEMBERSHIP
+  USER
+  WORKSPACE_EXPORT
+  WORKSPACE_AUDIT_LOG
+
+  @@map("workspace_audit_target_type")
+}
+
+model WorkspaceAuditLog {
+  id               String                   @id @default(cuid())
+  workspaceId      String                   @map("workspace_id")
+  actorUserId      String?                  @map("actor_user_id")
+  actorDisplayName String?                  @map("actor_display_name") @db.VarChar(120)
+  action           WorkspaceAuditAction
+  targetType       WorkspaceAuditTargetType @map("target_type")
+  targetId         String?                  @map("target_id") @db.VarChar(64)
+  requestId        String?                  @map("request_id") @db.VarChar(128)
+  metadata         Json?
+  createdAt        DateTime                 @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation("WorkspaceAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt, id], map: "wal_workspace_created_id_idx")
+  @@index([workspaceId, action, createdAt, id], map: "wal_workspace_action_created_id_idx")
+  @@index([workspaceId, actorUserId, createdAt, id], map: "wal_workspace_actor_created_id_idx")
+  @@index([workspaceId, targetType, targetId, createdAt, id], map: "wal_workspace_target_created_id_idx")
+  @@map("workspace_audit_logs")
 }
 
 enum ProjectVisibility {

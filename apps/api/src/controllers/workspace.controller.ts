@@ -17,6 +17,7 @@ import {
   workspaceListQuerySchema,
 } from '../schemas/workspace.schemas.js';
 import { AppError } from '../errors/app-error.js';
+import { getRequestId } from '../lib/request-id.js';
 
 export const workspaceController = {
   create: [
@@ -98,7 +99,9 @@ export const workspaceController = {
           req,
           'body',
         );
-        const workspace = await updateWorkspaceSettings(params.workspaceId, req.auth.userId, body);
+        const workspace = await updateWorkspaceSettings(params.workspaceId, req.auth.userId, body, {
+          requestId: getRequestId(req),
+        });
         res.status(200).json({ data: { workspace } });
       } catch (error) {
         next(error);
@@ -115,7 +118,9 @@ export const workspaceController = {
         }
         const params = getValidated<ReturnType<typeof workspaceIdParamSchema.parse>>(req, 'params');
         const body = getValidated<ReturnType<typeof transferOwnershipSchema.parse>>(req, 'body');
-        const result = await transferOwnership(params.workspaceId, req.auth.userId, body);
+        const result = await transferOwnership(params.workspaceId, req.auth.userId, body, {
+          requestId: getRequestId(req),
+        });
         res.status(200).json({ data: result });
       } catch (error) {
         next(error);

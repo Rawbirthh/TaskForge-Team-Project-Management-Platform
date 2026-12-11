@@ -8,6 +8,7 @@ import {
 } from '../schemas/membership.schemas.js';
 import { workspaceIdParamSchema } from '../schemas/workspace.schemas.js';
 import { AppError } from '../errors/app-error.js';
+import { getRequestId } from '../lib/request-id.js';
 
 export const membersController = {
   list: [
@@ -37,6 +38,7 @@ export const membersController = {
           req.auth.userId,
           params.membershipId,
           body,
+          { requestId: getRequestId(req) },
         );
         res.status(200).json({ data: { membership: result } });
       } catch (error) {
@@ -51,7 +53,9 @@ export const membersController = {
       try {
         if (!req.auth) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required');
         const params = getValidated<{ workspaceId: string; membershipId: string }>(req, 'params');
-        await removeMember(params.workspaceId, req.auth.userId, params.membershipId);
+        await removeMember(params.workspaceId, req.auth.userId, params.membershipId, {
+          requestId: getRequestId(req),
+        });
         res.status(204).send();
       } catch (error) {
         next(error);

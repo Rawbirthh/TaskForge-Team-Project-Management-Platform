@@ -7,6 +7,7 @@ import { ProfilePage } from '@/pages/profile-page';
 import { WorkspaceCreatePage } from '@/pages/workspace-create-page';
 import { MembersPage } from '@/pages/members-page';
 import { WorkspaceSettingsPage } from '@/pages/workspace-settings-page';
+import { WorkspaceAuditLogsPage } from '@/pages/workspace-audit-logs-page';
 import { ProjectsPage } from '@/pages/projects-page';
 import { ProjectCreatePage } from '@/pages/project-create-page';
 import { ProjectDetailPage } from '@/pages/project-detail-page';
@@ -103,6 +104,7 @@ export const routes: RouteObject[] = [
           { path: 'projects/:projectId/tasks/:taskId', element: <TaskDetailPage /> },
           { path: 'workspaces/new', element: <WorkspaceCreatePage /> },
           { path: 'workspaces/:workspaceId/settings', element: <WorkspaceSettingsPage /> },
+          { path: 'workspaces/:workspaceId/audit-logs', element: <WorkspaceAuditLogsPage /> },
           { path: 'workspaces/:workspaceId/members', element: <MembersPage /> },
         ],
       },

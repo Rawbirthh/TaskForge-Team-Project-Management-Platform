@@ -10,6 +10,7 @@ import {
 } from '../policies/workspace.policy.js';
 import { evictRealtimeUserFromWorkspace } from '../realtime/realtime-eviction.js';
 import { createNotificationsForRecipients } from './notification.service.js';
+import { recordWorkspaceAuditEvent } from './audit-log.service.js';
 
 export interface MembershipSummary {
   id: string;
@@ -132,6 +133,7 @@ export async function updateMember(
   actorUserId: string,
   membershipId: string,
   input: UpdateMemberInput,
+  options?: { requestId?: string | null },
 ): Promise<MembershipSummary> {
   const actor = await getActiveMembership(workspaceId, actorUserId);
 
@@ -209,6 +211,45 @@ export async function updateMember(
       });
     }
 
+    if (input.role !== undefined && input.role !== target.role) {
+      await recordWorkspaceAuditEvent(tx, {
+        workspaceId,
+        actorUserId,
+        action: 'WORKSPACE_MEMBER_ROLE_CHANGED',
+        targetType: 'WORKSPACE_MEMBERSHIP',
+        targetId: target.id,
+        requestId: options?.requestId ?? null,
+        metadata: {
+          membershipId: target.id,
+          targetUserId: target.userId,
+          oldRole: target.role,
+          newRole: result.role,
+        },
+      });
+    }
+
+    if (input.status !== undefined && input.status !== target.status) {
+      const action =
+        result.status === 'SUSPENDED'
+          ? 'WORKSPACE_MEMBER_SUSPENDED'
+          : 'WORKSPACE_MEMBER_REACTIVATED';
+      await recordWorkspaceAuditEvent(tx, {
+        workspaceId,
+        actorUserId,
+        action,
+        targetType: 'WORKSPACE_MEMBERSHIP',
+        targetId: target.id,
+        requestId: options?.requestId ?? null,
+        metadata: {
+          membershipId: target.id,
+          targetUserId: target.userId,
+          oldStatus: target.status,
+          newStatus: result.status,
+          actorIsSelf: isSelf,
+        },
+      });
+    }
+
     return {
       id: result.id,
       userId: result.userId,
@@ -257,6 +298,7 @@ export async function removeMember(
   workspaceId: string,
   actorUserId: string,
   membershipId: string,
+  options?: { requestId?: string | null },
 ): Promise<void> {
   const actor = await getActiveMembership(workspaceId, actorUserId);
 
@@ -294,6 +336,22 @@ export async function removeMember(
     await tx.projectMembership.updateMany({
       where: { userId: target.userId, status: 'ACTIVE', project: { workspaceId } },
       data: { status: 'REMOVED' },
+    });
+
+    await recordWorkspaceAuditEvent(tx, {
+      workspaceId,
+      actorUserId,
+      action: 'WORKSPACE_MEMBER_REMOVED',
+      targetType: 'WORKSPACE_MEMBERSHIP',
+      targetId: target.id,
+      requestId: options?.requestId ?? null,
+      metadata: {
+        membershipId: target.id,
+        targetUserId: target.userId,
+        oldRole: target.role,
+        oldStatus: target.status,
+        actorIsSelf: isSelf,
+      },
     });
 
     return target.userId;

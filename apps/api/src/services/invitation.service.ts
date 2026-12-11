@@ -9,6 +9,7 @@ import { getActiveMembership, assertWorkspaceExists } from './membership.service
 import { canManageMembers, canInviteRole } from '../policies/workspace.policy.js';
 import { createNotificationsForRecipients } from './notification.service.js';
 import { createOutboxEvent } from './outbox.service.js';
+import { maskEmail, recordWorkspaceAuditEvent } from './audit-log.service.js';
 import type {
   CreateInvitationInput,
   InvitationListQueryInput,
@@ -71,6 +72,7 @@ export async function createInvitation(
   workspaceId: string,
   actorUserId: string,
   input: CreateInvitationInput,
+  options?: { requestId?: string | null },
 ): Promise<InvitationSummary> {
   const actor = await getActiveMembership(workspaceId, actorUserId);
   if (!canManageMembers(actor.role)) {
@@ -161,6 +163,20 @@ export async function createInvitation(
       tx,
     );
 
+    await recordWorkspaceAuditEvent(tx, {
+      workspaceId,
+      actorUserId,
+      action: 'WORKSPACE_INVITATION_CREATED',
+      targetType: 'WORKSPACE_INVITATION',
+      targetId: created.id,
+      requestId: options?.requestId ?? null,
+      metadata: {
+        invitationId: created.id,
+        inviteeEmailMasked: maskEmail(created.email),
+        roleGranted: created.role,
+      },
+    });
+
     return created;
   });
 
@@ -247,6 +263,7 @@ export async function resendInvitation(
   workspaceId: string,
   actorUserId: string,
   invitationId: string,
+  options?: { requestId?: string | null },
 ): Promise<InvitationSummary> {
   const actor = await getActiveMembership(workspaceId, actorUserId);
   if (!canManageMembers(actor.role)) {
@@ -313,6 +330,20 @@ export async function resendInvitation(
       tx,
     );
 
+    await recordWorkspaceAuditEvent(tx, {
+      workspaceId,
+      actorUserId,
+      action: 'WORKSPACE_INVITATION_RESENT',
+      targetType: 'WORKSPACE_INVITATION',
+      targetId: row.id,
+      requestId: options?.requestId ?? null,
+      metadata: {
+        invitationId: row.id,
+        inviteeEmailMasked: maskEmail(row.email),
+        roleGranted: row.role,
+      },
+    });
+
     return row;
   });
 
@@ -341,6 +372,7 @@ export async function revokeInvitation(
   workspaceId: string,
   actorUserId: string,
   invitationId: string,
+  options?: { requestId?: string | null },
 ): Promise<void> {
   const actor = await getActiveMembership(workspaceId, actorUserId);
   if (!canManageMembers(actor.role)) {
@@ -363,9 +395,25 @@ export async function revokeInvitation(
     throw new AppError(403, 'FORBIDDEN', 'You cannot manage this invitation');
   }
 
-  await prisma.workspaceInvitation.update({
-    where: { id: invitationId },
-    data: { revokedAt: new Date() },
+  await prisma.$transaction(async (tx) => {
+    await tx.workspaceInvitation.update({
+      where: { id: invitationId },
+      data: { revokedAt: new Date() },
+    });
+
+    await recordWorkspaceAuditEvent(tx, {
+      workspaceId,
+      actorUserId,
+      action: 'WORKSPACE_INVITATION_REVOKED',
+      targetType: 'WORKSPACE_INVITATION',
+      targetId: invitationId,
+      requestId: options?.requestId ?? null,
+      metadata: {
+        invitationId,
+        inviteeEmailMasked: maskEmail(invitation.email),
+        roleGranted: invitation.role,
+      },
+    });
   });
 }
 

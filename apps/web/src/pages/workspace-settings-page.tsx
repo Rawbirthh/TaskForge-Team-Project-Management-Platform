@@ -200,6 +200,14 @@ export function WorkspaceSettingsPage() {
         >
           Invitations
         </Link>
+        {canManage ? (
+          <Link
+            className="text-brand hover:underline"
+            to={`/app/workspaces/${workspaceId}/audit-logs`}
+          >
+            Audit log
+          </Link>
+        ) : null}
       </nav>
 
       <Card>

@@ -18,6 +18,7 @@ import {
 import { workspaceIdParamSchema } from '../schemas/workspace.schemas.js';
 import { AppError } from '../errors/app-error.js';
 import { prisma } from '../lib/prisma.js';
+import { getRequestId } from '../lib/request-id.js';
 
 export const invitationsController = {
   create: [
@@ -27,7 +28,9 @@ export const invitationsController = {
         if (!req.auth) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required');
         const params = getValidated<{ workspaceId: string }>(req, 'params');
         const body = getValidated<ReturnType<typeof createInvitationSchema.parse>>(req, 'body');
-        const result = await createInvitation(params.workspaceId, req.auth.userId, body);
+        const result = await createInvitation(params.workspaceId, req.auth.userId, body, {
+          requestId: getRequestId(req),
+        });
         res.status(201).json({ data: { invitation: result } });
       } catch (error) {
         next(error);
@@ -63,6 +66,7 @@ export const invitationsController = {
           params.workspaceId,
           req.auth.userId,
           params.invitationId,
+          { requestId: getRequestId(req) },
         );
         res.status(200).json({ data: { invitation: result } });
       } catch (error) {
@@ -77,7 +81,9 @@ export const invitationsController = {
       try {
         if (!req.auth) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required');
         const params = getValidated<{ workspaceId: string; invitationId: string }>(req, 'params');
-        await revokeInvitation(params.workspaceId, req.auth.userId, params.invitationId);
+        await revokeInvitation(params.workspaceId, req.auth.userId, params.invitationId, {
+          requestId: getRequestId(req),
+        });
         res.status(204).send();
       } catch (error) {
         next(error);

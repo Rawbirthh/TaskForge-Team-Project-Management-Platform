@@ -14,6 +14,7 @@ import {
   updateProjectMemberSchema,
 } from '../schemas/project-membership.schemas.js';
 import { AppError } from '../errors/app-error.js';
+import { getRequestId } from '../lib/request-id.js';
 
 function requireRequestAuth(req: Request): string {
   if (!req.auth) {
@@ -54,7 +55,9 @@ export const projectMembershipController = {
         const userId = requireRequestAuth(req);
         const params = getValidated<ReturnType<typeof projectIdParamSchema.parse>>(req, 'params');
         const body = getValidated<ReturnType<typeof addProjectMemberSchema.parse>>(req, 'body');
-        const member = await addProjectMember(params.workspaceId, params.projectId, userId, body);
+        const member = await addProjectMember(params.workspaceId, params.projectId, userId, body, {
+          requestId: getRequestId(req),
+        });
         res.status(201).json({ data: { member } });
       } catch (error) {
         next(error);
@@ -78,6 +81,7 @@ export const projectMembershipController = {
           params.membershipId,
           userId,
           body,
+          { requestId: getRequestId(req) },
         );
         res.status(200).json({ data: { member } });
       } catch (error) {
@@ -100,6 +104,7 @@ export const projectMembershipController = {
           params.projectId,
           params.membershipId,
           userId,
+          { requestId: getRequestId(req) },
         );
         res.status(204).send();
       } catch (error) {

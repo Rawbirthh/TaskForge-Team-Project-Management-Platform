@@ -3,6 +3,7 @@ import { AppError } from '../errors/app-error.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { verifyPassword } from '../lib/password.js';
 import { getActiveMembership } from './membership.service.js';
+import { recordWorkspaceAuditEvent } from './audit-log.service.js';
 import {
   canChangeSlug,
   canManageWorkspaceSettings,
@@ -230,6 +231,7 @@ export async function updateWorkspaceSettings(
   workspaceId: string,
   actorUserId: string,
   input: UpdateWorkspaceSettingsInput,
+  options?: { requestId?: string | null },
 ): Promise<WorkspaceSummary> {
   // Early check so unauthorized/non-member requests do not take a row lock.
   const actor = await getActiveMembership(workspaceId, actorUserId);
@@ -266,11 +268,47 @@ export async function updateWorkspaceSettings(
         throw new AppError(403, 'FORBIDDEN', 'Only the owner can change the workspace slug');
       }
 
+      const before = await tx.workspace.findUnique({
+        where: { id: workspaceId },
+        select: workspaceSelect,
+      });
+      if (!before) {
+        throw new AppError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found');
+      }
+
       const updated = await tx.workspace.update({
         where: { id: workspaceId },
         data,
         select: workspaceSelect,
       });
+
+      const changes: Record<string, { from: string | null; to: string | null }> = {};
+      if (input.name !== undefined && before.name !== updated.name) {
+        changes.name = { from: before.name, to: updated.name };
+      }
+      if (input.slug !== undefined && before.slug !== updated.slug) {
+        changes.slug = { from: before.slug, to: updated.slug };
+      }
+      if (input.description !== undefined && before.description !== updated.description) {
+        changes.description = { from: before.description, to: updated.description };
+      }
+      if (input.logoUrl !== undefined && before.logoUrl !== updated.logoUrl) {
+        changes.logoUrl = { from: before.logoUrl, to: updated.logoUrl };
+      }
+
+      await recordWorkspaceAuditEvent(tx, {
+        workspaceId,
+        actorUserId,
+        action: 'WORKSPACE_SETTINGS_UPDATED',
+        targetType: 'WORKSPACE',
+        targetId: workspaceId,
+        requestId: options?.requestId ?? null,
+        metadata: {
+          changedFields: Object.keys(changes),
+          changes,
+        },
+      });
+
       return toWorkspaceSummary(updated);
     });
   } catch (error) {
@@ -295,6 +333,7 @@ export async function transferOwnership(
   workspaceId: string,
   actorUserId: string,
   input: TransferOwnershipInput,
+  options?: { requestId?: string | null },
 ): Promise<TransferOwnershipResult> {
   const actor = await getActiveMembership(workspaceId, actorUserId);
   if (!canTransferOwnership(actor.role)) {
@@ -363,6 +402,21 @@ export async function transferOwnership(
     if (!workspace) {
       throw new AppError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found');
     }
+
+    await recordWorkspaceAuditEvent(tx, {
+      workspaceId,
+      actorUserId,
+      action: 'WORKSPACE_OWNERSHIP_TRANSFERRED',
+      targetType: 'WORKSPACE_MEMBERSHIP',
+      targetId: target.id,
+      requestId: options?.requestId ?? null,
+      metadata: {
+        fromUserId: actorUserId,
+        toUserId: target.userId,
+        targetMembershipId: target.id,
+        previousOwnerMembershipId: currentActor.id,
+      },
+    });
 
     return {
       workspace: toWorkspaceSummary(workspace),

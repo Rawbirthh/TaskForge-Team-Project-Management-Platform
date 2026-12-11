@@ -70,6 +70,10 @@ export function canManageWorkspaceSettings(role: WorkspaceRole): boolean {
   return role === 'OWNER' || role === 'ADMIN';
 }
 
+export function canViewWorkspaceAuditLog(role: WorkspaceRole): boolean {
+  return role === 'OWNER' || role === 'ADMIN';
+}
+
 export function canChangeSlug(role: WorkspaceRole): boolean {
   return role === 'OWNER';
 }
