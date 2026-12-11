@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "TaskForge — multi-tenant team project management platform",
+  "description": "TaskForge â€” multi-tenant team project management platform",
   "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=24.0.0",
@@ -27,6 +27,7 @@
     "db:migrate": "pnpm --filter @taskforge/api db:migrate",
     "db:deploy": "pnpm --filter @taskforge/api db:deploy",
     "db:seed": "pnpm --filter @taskforge/api db:seed",
+    "db:seed:demo": "pnpm --filter @taskforge/api db:seed:demo",
     "db:status": "pnpm --filter @taskforge/api db:status",
     "db:migrate:test": "pnpm --filter @taskforge/api db:migrate:test",
     "db:status:test": "pnpm --filter @taskforge/api db:status:test",

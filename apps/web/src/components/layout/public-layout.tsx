@@ -4,7 +4,7 @@ import { buttonVariants } from '@/components/ui/button-variants';
 
 export function PublicLayout() {
   return (
-    <div className="min-h-dvh bg-canvas">
+    <div className="flex min-h-dvh flex-col bg-canvas">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-ink focus:shadow-lg"
@@ -29,13 +29,13 @@ export function PublicLayout() {
         </div>
       </header>
 
-      <main id="main-content">
+      <main id="main-content" className="flex-1">
         <Outlet />
       </main>
 
       <footer className="border-t border-line bg-sidebar">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between lg:px-8">
-          <p>TaskForge — plan work, ship together.</p>
+          <p>TaskForge â€” plan work, ship together.</p>
           <p>Built for small teams that care about the details.</p>
         </div>
       </footer>

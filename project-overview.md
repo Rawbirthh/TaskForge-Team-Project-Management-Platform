@@ -6,7 +6,7 @@
 
 ## How to reference a feature in OpenCode
 
-Features use simple, global numbers from **Feature 1** through **Feature 42**. Each feature has its own objective, dependencies, scope, rules, acceptance criteria, and test expectations. Features marked **deferred** are retained for future reference and are not part of the active portfolio implementation scope.
+Features use simple, global numbers from **Feature 1** through **Feature 43**. Each feature has its own objective, dependencies, scope, rules, acceptance criteria, and test expectations. Features marked **deferred** are retained for future reference and are not part of the active portfolio implementation scope.
 
 Architect one feature without coding:
 
@@ -30,9 +30,9 @@ Replace `1` with the feature number you want. If dependencies are incomplete, th
 
 ## Product summary
 
-Build **TaskForge**, a web-based project and task management platform for small teams. Workspaces contain members and projects. Projects contain configurable workflows, tasks, boards, comments, files, and activity. Team members can assign work, track deadlines, collaborate in real time, and monitor delivery progress.
+Build **TaskForge**, a web-based project and task management platform for small teams. Workspaces contain members and projects. Projects contain configurable workflows, tasks, boards, comments, files, activity, and workspace chat (team channel + 1:1 DMs). Team members can assign work, track deadlines, collaborate in real time, and monitor delivery progress.
 
-The product should feel like a focused, approachable mini Jira rather than an enterprise issue tracker. The first usable release should provide secure accounts, workspace collaboration, projects, tasks, a Kanban board, comments, and reliable authorization. Real-time collaboration, file uploads, notifications, reminders, activity history, search, and analytics follow in dependency order.
+The product should feel like a focused, approachable mini Jira rather than an enterprise issue tracker. The first usable release should provide secure accounts, workspace collaboration, projects, tasks, a Kanban board, comments, and reliable authorization. Real-time collaboration, file uploads, notifications, reminders, activity history, search, analytics, and workspace chat follow in dependency order.
 
 ### Primary audiences
 
@@ -274,6 +274,7 @@ Implement features in dependency order. The phases group related capabilities; t
 - **Feature 28 — In-app notification center**
 - **Feature 29 — Background jobs and reliable event processing**
 - **Feature 30 — Due-date reminders and email notifications**
+- **Feature 43 — Workspace team chat (real-time)**
 
 ### Phase 6 — Productivity and insights
 
@@ -316,7 +317,7 @@ A convincing first public demo does not require all 42 features. Prioritize a co
 4. Features 25–30: authorized real-time updates, persistent notifications, queue processing, and reminders.
 5. Features 31–34: search, personal work dashboard, saved filters, and useful analytics.
 
-Features 35–42 extend the product and strengthen its operational story. Complete core authorization, data integrity, tests, and deployment before adding advanced features merely to increase the feature count.
+Features 35–43 extend the product and strengthen its operational story. Complete core authorization, data integrity, tests, and deployment before adding advanced features merely to increase the feature count.
 
 ---
 
@@ -1554,6 +1555,65 @@ Features 35–42 extend the product and strengthen its operational story. Comple
 
 ---
 
+
+## Feature 43 — Workspace team chat (real-time)
+
+**Objective:** Let active workspace members communicate with each other in real time through workspace-scoped team chat and 1:1 private chat, while keeping messages private, authorized, and persisted.
+
+**Dependencies:** Feature 5, Feature 7, Feature 8, Feature 25, Feature 28.
+
+**In scope:**
+
+- Add a workspace-scoped team chat channel for each workspace (one default "General" channel per workspace).
+- Add workspace-scoped 1:1 private chat (direct messages) between two active members of the same workspace.
+- Allow authorized workspace members to send and read chat messages in conversations they can access (workspace channel or their own 1:1 DM conversation).
+- Persist conversations and messages in MySQL with workspace/conversation scope, participants (for DMs), author, message body, created timestamp, and safe edit/delete metadata if supported.
+- Deliver new messages in real time through authorized Socket.IO rooms (workspace channel room and DM conversation room).
+- Show paginated message history with newest/latest loading behavior appropriate for chat.
+- Provide a simple chat UI in the workspace app (conversation list for General + DMs, message list, composer, send state, empty/loading/error states).
+- Allow starting a 1:1 DM from an active workspace member list/profile context (same workspace only).
+- Allow message editing/deletion only by the message author (or an explicitly approved workspace admin moderation rule for workspace channels) with clear audit/history behavior.
+- Show basic sender identity (display name/avatar fallback) and message timestamps.
+- Optionally create in-app notifications for mentions/new DMs only if explicitly included in the approved spec; otherwise mention/DM push-notification behavior is out of scope beyond the chat UI.
+
+**Out of scope:**
+
+- Public chat, anonymous chat, cross-workspace chat, and group DMs (more than 2 participants) unless separately approved.
+- File attachments in chat, voice/video calls, message threads, reactions, read receipts, typing indicators, and AI chat features.
+- End-to-end encryption, external chat integrations, and customer-support/live-chat widgets.
+- Message search beyond simple pagination unless separately approved.
+
+**Rules:**
+
+- Chat is tenant-scoped. A user can read/send messages only for a workspace where they have an active membership.
+- 1:1 DMs are workspace-scoped only: both participants must be active members of the same workspace. A user may only read/send in a DM conversation they participate in.
+- Derive the sender from the verified access token/session record. Never trust a client-supplied sender ID, workspace role, membership ID, or participant list.
+- Validate message body with Zod (trimmed, non-empty, bounded max length). Render message text safely; do not render arbitrary HTML.
+- Persist the message through the API/database before emitting Socket.IO events. The database is the source of truth.
+- Socket.IO chat events must use server-authorized rooms (workspace channel or DM conversation room); never trust client-supplied room names or conversation IDs without authorization.
+- Revoked/suspended workspace members must lose chat API access and socket room access immediately (including existing DM conversations in that workspace).
+- Do not expose private messages across workspaces or to non-participants. Workspace/DM messages must never appear by ID guessing, room join, or notification payload.
+- Rate-limit message sending to reduce spam/abuse.
+- Keep payloads minimal (message ID, workspace/conversation ID, sender summary, body, timestamps). Clients refetch/paginate history via REST when needed.
+
+**Acceptance criteria:**
+
+- An active workspace member can open the workspace General channel and see paginated message history for that workspace only.
+- An active workspace member can start/open a 1:1 DM with another active member of the same workspace and see paginated DM history.
+- A member can send a valid message (channel or DM) and it appears for authorized recipients in real time.
+- Messages persist after refresh/relogin and remain scoped to the correct workspace/conversation.
+- Guests/unauthenticated users/non-members/non-participants cannot read, send, or subscribe to channel or DM chat.
+- Invalid or oversized messages are rejected with safe validation errors.
+- Revoked workspace membership removes channel and DM chat access on subsequent API requests and socket subscriptions.
+- Cross-workspace or non-participant message access/join attempts are denied and covered by tests.
+
+**Tests:**
+
+- Message create/list success for channel and 1:1 DM, pagination bounds, and persistence after refresh/refetch.
+- Zod validation: empty, whitespace-only, oversized, and malformed payloads.
+- Authorization: non-member, non-participant DM access, revoked membership, and cross-workspace access denial.
+- Socket.IO: authenticated join to authorized channel/DM rooms only, message event delivery after commit, no cross-workspace/non-participant leak, and reconnect/refetch behavior.
+- UI: conversation list/message list loading/empty/error states, send pending state, optimistic/confirmed message rendering behavior, and safe text rendering (no HTML/script execution).
 ## Later capabilities and product boundaries
 
 - TaskForge is a portfolio-first product. Do not add payment processing, subscriptions, paid seats, or billing dependencies to the active roadmap.
@@ -1561,7 +1621,7 @@ Features 35–42 extend the product and strengthen its operational story. Comple
 - Use REST + MySQL as the authoritative business-data path. Socket.IO is a live delivery layer, not the persistence layer.
 - Do not assume Redis is required for every environment. Introduce it when BullMQ or multi-instance Socket.IO delivery is implemented.
 - Do not add a public bucket for task files. All private file access must be authorized and time-limited.
-- Do not add direct messages or public chat as part of task comments. Conversations remain attached to authorized work resources.
+- Do not add public/anonymous chat. Chat must remain workspace-scoped, authorized, persisted through the API/database, and delivered in real time only through authorized Socket.IO rooms. Feature 43 includes workspace General chat and workspace-scoped 1:1 DMs between active members of the same workspace; group DMs and cross-workspace chat remain out of scope unless separately approved.
 - Do not add AI-generated plans, task ranking, employee productivity scoring, or automated management decisions.
 - Do not add time tracking, Gantt scheduling, sprint planning, epics, custom fields, or complex workflow automation without a separate approved feature proposal.
 - A workspace member is not automatically a member of every private project. Project authorization must remain distinct from workspace membership.

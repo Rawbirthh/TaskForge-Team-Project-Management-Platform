@@ -19,7 +19,7 @@ describe('application routes', () => {
     renderRoute('/');
 
     expect(screen.getByRole('heading', { name: 'Plan work. Ship together.' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /open workspace/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /open workspace/i }).length).toBeGreaterThan(0);
   });
 
   it('renders the not-found page for unknown routes', () => {

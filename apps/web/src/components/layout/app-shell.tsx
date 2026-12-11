@@ -1,4 +1,4 @@
-﻿import type { LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
   CheckCheck,
@@ -10,7 +10,6 @@ import {
   ListTodo,
   Menu,
   Search,
-  Settings,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -53,7 +52,6 @@ const navItems: NavItem[] = [
   { label: 'Search', icon: Search, to: '/app/search' },
   { label: 'My work', icon: ListTodo, to: '/app/my-work' },
   { label: 'Analytics', icon: BarChart3, to: '/app/analytics' },
-  { label: 'Settings', icon: Settings, soon: true },
 ];
 
 function notificationText(value: unknown): string | null {
@@ -298,7 +296,7 @@ export function AppShell() {
           </nav>
 
           <div className="relative border-t border-line p-4">
-            <p className="text-xs leading-5 text-subtle">TaskForge · Plan work, ship together.</p>
+            <p className="text-xs leading-5 text-subtle">TaskForge Â· Plan work, ship together.</p>
           </div>
         </aside>
 

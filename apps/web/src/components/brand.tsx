@@ -13,9 +13,12 @@ export function Brand({ className, showName = true }: BrandProps) {
       aria-label="TaskForge home"
       className={cn('inline-flex items-center gap-2.5 rounded-md', className)}
     >
-      <span className="grid size-9 place-items-center rounded-lg bg-gradient-to-br from-brand to-brand-strong text-sm font-bold tracking-tight text-white shadow-[0_8px_24px_-10px_rgba(124,58,237,0.9)] ring-1 ring-white/10">
-        TF
-      </span>
+      <img
+        src="/taskforge-logo.png"
+        alt=""
+        aria-hidden="true"
+        className="size-9 rounded-lg object-contain ring-1 ring-white/10"
+      />
       {showName ? (
         <span className="text-base font-semibold tracking-tight text-ink">TaskForge</span>
       ) : null}

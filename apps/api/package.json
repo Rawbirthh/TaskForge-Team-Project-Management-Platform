@@ -19,6 +19,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:seed:demo": "tsx --env-file-if-exists=.env src/scripts/demo-seed.ts",
     "db:status": "prisma migrate status",
     "db:migrate:test": "prisma migrate deploy --config prisma.test.config.ts",
     "db:status:test": "prisma migrate status --config prisma.test.config.ts",

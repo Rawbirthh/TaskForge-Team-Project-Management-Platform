@@ -1,4 +1,14 @@
-import { ArrowRight, CheckCircle2, Layers, ListFilter, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  BarChart3,
+  Bell,
+  CheckCircle2,
+  Layers,
+  ListFilter,
+  MessageSquare,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -7,30 +17,47 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 const valueCards = [
   {
     icon: Layers,
-    title: 'Plan work in one place',
+    title: 'Workspaces, projects, and boards',
     description:
-      'Organize projects, tasks, and workflow statuses inside shared workspaces so the whole team sees the same plan.',
+      'Organize work by workspace and project, then track tasks across configurable Kanban columns with clear ownership.',
   },
   {
     icon: ListFilter,
-    title: 'Find the right task fast',
+    title: 'Find work fast',
     description:
-      'Search, filter by status, assignee, priority, label, or due date, then sort and page through tasks without losing context.',
+      'Search, filter, save views, and use My Work to see assigned or watched tasks without losing context.',
+  },
+  {
+    icon: MessageSquare,
+    title: 'Collaborate in context',
+    description:
+      'Use comments, mentions, attachments, activity history, watchers, and realtime updates where teams actually work.',
   },
   {
     icon: ShieldCheck,
-    title: 'Built on a secure core',
+    title: 'Secure by default',
     description:
-      'Short-lived access tokens, rotating refresh sessions, workspace roles, and server-side authorization on every request.',
+      'Short-lived access tokens, rotating refresh sessions, workspace/project authorization, and tenant-scoped API checks.',
+  },
+  {
+    icon: Bell,
+    title: 'Stay in the loop',
+    description:
+      'In-app notifications, reminders, and background jobs keep important changes visible without blocking requests.',
+  },
+  {
+    icon: BarChart3,
+    title: 'See delivery clearly',
+    description:
+      'Project and workspace analytics surface status distribution, overdue work, workload, and due-date trends.',
   },
 ];
 
-const shipped = [
-  { feature: 'Feature 5', title: 'Accounts and sessions' },
-  { feature: 'Feature 7', title: 'Workspaces and roles' },
-  { feature: 'Feature 10', title: 'Projects and lifecycle' },
-  { feature: 'Feature 14', title: 'Tasks and workflow statuses' },
-  { feature: 'Feature 16', title: 'Task list, filters, and sorting' },
+const highlights = [
+  'Secure auth, workspaces, roles, and project access controls',
+  'Tasks, Kanban board, subtasks, milestones, dependencies, and templates',
+  'Comments, attachments, activity feeds, watchers, and realtime updates',
+  'Notifications, reminders, search, saved views, My Work, and analytics',
 ];
 
 export function LandingPage() {
@@ -45,45 +72,28 @@ export function LandingPage() {
           <div>
             <Badge variant="info">
               <Sparkles className="size-3" aria-hidden="true" />
-              Built for small teams
+              Portfolio-ready team project manager
             </Badge>
             <h1 className="mt-6 max-w-2xl bg-gradient-to-br from-ink via-ink to-brand bg-clip-text text-4xl font-semibold tracking-tight text-transparent sm:text-5xl">
               Plan work. Ship together.
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-8 text-muted">
-              TaskForge brings projects, tasks, priorities, and deadlines into one calm workspace —
-              so your team spends less time hunting for updates and more time shipping.
+              TaskForge brings workspaces, projects, tasks, collaboration, and delivery visibility
+              into one calm app. Built as a full-stack portfolio project with real authorization,
+              realtime updates, and background processing.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link to="/app" className={buttonVariants({ size: 'lg' })}>
                 Open workspace
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
-              <a
-                href="#foundation"
-                className={buttonVariants({ variant: 'secondary', size: 'lg' })}
-              >
-                See what is ready
-              </a>
+              <Link to="/register" className={buttonVariants({ variant: 'secondary', size: 'lg' })}>
+                Create account
+              </Link>
+              <Link to="/login" className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
+                Sign in
+              </Link>
             </div>
-            <dl className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-line pt-6">
-              <div>
-                <dt className="text-xs font-medium tracking-wide text-subtle uppercase">API</dt>
-                <dd className="mt-1 text-sm font-semibold text-ink">Express 5</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium tracking-wide text-subtle uppercase">
-                  Database
-                </dt>
-                <dd className="mt-1 text-sm font-semibold text-ink">MySQL</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium tracking-wide text-subtle uppercase">
-                  Frontend
-                </dt>
-                <dd className="mt-1 text-sm font-semibold text-ink">React 19</dd>
-              </div>
-            </dl>
           </div>
 
           <div className="relative">
@@ -91,40 +101,33 @@ export function LandingPage() {
               className="pointer-events-none absolute -inset-6 rounded-[2rem] bg-brand/10 blur-3xl"
               aria-hidden="true"
             />
-            <div className="relative rounded-2xl border border-brand/20 bg-[#0b0b10] p-5 text-ink shadow-2xl shadow-black/60">
-              <div className="flex items-center gap-1.5" aria-hidden="true">
-                <span className="size-2.5 rounded-full bg-danger/80" />
-                <span className="size-2.5 rounded-full bg-warning/80" />
-                <span className="size-2.5 rounded-full bg-success/80" />
-              </div>
-              <div className="mt-6 space-y-4 font-mono text-sm">
-                <p>
-                  <span className="text-subtle"># 1. install workspace dependencies</span>
-                  <br />
-                  <span className="text-brand">$</span> pnpm install
-                </p>
-                <p>
-                  <span className="text-subtle"># 2. apply database migrations</span>
-                  <br />
-                  <span className="text-brand">$</span> pnpm db:migrate
-                </p>
-                <p>
-                  <span className="text-subtle"># 3. run the API and web app together</span>
-                  <br />
-                  <span className="text-brand">$</span> pnpm dev
-                </p>
-                <p className="text-muted">
-                  API <span className="text-info">http://localhost:4000</span>
-                  <br />
-                  Web <span className="text-info">http://localhost:5173</span>
-                </p>
-              </div>
-            </div>
+            <Card className="relative border-brand/20 bg-surface/90 shadow-2xl shadow-black/40">
+              <CardHeader>
+                <div className="flex items-center justify-between gap-3">
+                  <CardTitle>Get started quickly</CardTitle>
+                  <Badge variant="success">Simple setup</Badge>
+                </div>
+                <CardDescription>
+                  Create an account, set up a workspace, and start managing projects with your team.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4 text-sm text-muted">
+                <div className="bg-panel/70 rounded-xl border border-line p-4">
+                  <p className="font-medium text-ink">How it works</p>
+                  <ol className="mt-3 list-decimal space-y-2 pl-5">
+                    <li>Create an account or sign in.</li>
+                    <li>Create a workspace and add a project.</li>
+                    <li>Add tasks, assign teammates, and track progress on the board.</li>
+                    <li>Use search, notifications, and analytics to stay on top of work.</li>
+                  </ol>
+                </div>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </section>
 
-      <section id="foundation" className="border-y border-line bg-surface/50 py-16">
+      <section id="features" className="border-y border-line bg-surface/50 py-16">
         <div className="mx-auto max-w-6xl px-4 lg:px-8">
           <div className="max-w-2xl">
             <p className="text-sm font-semibold text-brand">What you get</p>
@@ -132,12 +135,12 @@ export function LandingPage() {
               A focused workspace, without the noise
             </h2>
             <p className="mt-3 text-sm leading-7 text-muted">
-              Every screen is built around the work your team actually does: plan projects, create
-              tasks, assign owners, and track progress.
+              TaskForge covers the core delivery loop: plan projects, execute tasks, collaborate
+              with teammates, and track progress with trustworthy data.
             </p>
           </div>
 
-          <div className="mt-8 grid gap-5 md:grid-cols-3">
+          <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             {valueCards.map((card) => {
               const Icon = card.icon;
               return (
@@ -162,47 +165,48 @@ export function LandingPage() {
       <section className="mx-auto max-w-6xl px-4 py-16 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
           <div>
-            <p className="text-sm font-semibold text-brand">Progress</p>
+            <p className="text-sm font-semibold text-brand">Built for real workflows</p>
             <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink">
-              Built in dependency order
+              From foundation to portfolio-ready MVP
             </h2>
             <p className="mt-3 text-sm leading-7 text-muted">
-              Security and data integrity come first, then the features your team uses every day.
-              Each release ships with tests and a review of its access boundaries.
+              The app was built feature-by-feature with explicit specs, migrations, tests, and
+              security boundaries. The API and committed MySQL data remain the source of truth;
+              realtime and jobs are delivery layers.
             </p>
-            <Link to="/app" className={buttonVariants({ variant: 'secondary', className: 'mt-6' })}>
-              Open the app shell
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link to="/register" className={buttonVariants({ variant: 'secondary' })}>
+                Create account
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+              <Link to="/app" className={buttonVariants({ variant: 'ghost' })}>
+                Open workspace
+              </Link>
+            </div>
           </div>
 
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between gap-3">
-                <CardTitle>Shipped so far</CardTitle>
-                <Badge variant="success">Feature 16</Badge>
+                <CardTitle>Feature highlights</CardTitle>
+                <Badge variant="success">F1-F42</Badge>
               </div>
               <CardDescription>
-                Core accounts, workspaces, projects, and task planning are ready to use.
+                Core product slices implemented with tests and operational docs.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <ul className="space-y-3">
-                {shipped.map((item) => (
-                  <li key={item.feature} className="flex items-center gap-3 text-sm">
-                    <CheckCircle2 className="size-4 shrink-0 text-brand" aria-hidden="true" />
-                    <span className="font-medium text-ink">{item.title}</span>
-                    <span className="ml-auto text-xs text-subtle">{item.feature}</span>
+                {highlights.map((item) => (
+                  <li key={item} className="flex items-start gap-3 text-sm">
+                    <CheckCircle2
+                      className="mt-0.5 size-4 shrink-0 text-brand"
+                      aria-hidden="true"
+                    />
+                    <span className="text-ink">{item}</span>
                   </li>
                 ))}
               </ul>
-              <div className="mt-5 flex items-start gap-3 rounded-lg border border-line bg-surface-muted/50 p-3 text-xs leading-5 text-muted">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
-                <p>
-                  The API and committed MySQL data remain the source of truth. Realtime updates are
-                  a delivery signal, never a second data store.
-                </p>
-              </div>
             </CardContent>
           </Card>
         </div>
