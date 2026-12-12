@@ -10,9 +10,10 @@ import { getActiveMembership } from '../services/membership.service.js';
 import { resolveProjectAccess } from '../services/project-access.js';
 import { buildProjectPresencePayload } from './realtime-presence.js';
 import { RealtimeRegistry, type RealtimeSocket } from './realtime-registry.js';
-import { projectRoom, userRoom, workspaceRoom } from './realtime-rooms.js';
+import { conversationRoom, projectRoom, userRoom, workspaceRoom } from './realtime-rooms.js';
 import {
   projectPresencePayloadSchema,
+  realtimeConversationRoomSchema,
   realtimeProjectRoomSchema,
   realtimeWorkspaceRoomSchema,
   socketAuthSchema,
@@ -241,6 +242,55 @@ export function createRealtimeServer(httpServer: HttpServer): RealtimeServer | n
         registry.trackProjectLeave(socket.id, input.projectId);
         emitProjectPresence(input.workspaceId, input.projectId);
         ack?.({ ok: true, data: { workspaceId: input.workspaceId, projectId: input.projectId } });
+      } catch (error) {
+        ack?.(ackError(error));
+      }
+    });
+
+    socket.on('realtime:join-conversation', async (payload, ack) => {
+      try {
+        const input = realtimeConversationRoomSchema.parse(payload);
+        await getActiveMembership(input.workspaceId, socket.data.userId);
+        const conversation = await prisma.chatConversation.findFirst({
+          where: { id: input.conversationId, workspaceId: input.workspaceId },
+          select: { id: true, type: true },
+        });
+        if (!conversation) {
+          throw new AppError(404, 'CHAT_CONVERSATION_NOT_FOUND', 'Conversation not found');
+        }
+        if (conversation.type === 'WORKSPACE_DM') {
+          const participant = await prisma.chatConversationParticipant.findFirst({
+            where: {
+              conversationId: conversation.id,
+              workspaceId: input.workspaceId,
+              userId: socket.data.userId,
+            },
+            select: { id: true },
+          });
+          if (!participant) {
+            throw new AppError(404, 'CHAT_CONVERSATION_NOT_FOUND', 'Conversation not found');
+          }
+        }
+        await socket.join(conversationRoom(input.conversationId));
+        registry.trackConversationJoin(socket.id, input.conversationId, input.workspaceId);
+        ack?.({
+          ok: true,
+          data: { workspaceId: input.workspaceId, conversationId: input.conversationId },
+        });
+      } catch (error) {
+        ack?.(ackError(error));
+      }
+    });
+
+    socket.on('realtime:leave-conversation', async (payload, ack) => {
+      try {
+        const input = realtimeConversationRoomSchema.parse(payload);
+        await socket.leave(conversationRoom(input.conversationId));
+        registry.trackConversationLeave(socket.id, input.conversationId);
+        ack?.({
+          ok: true,
+          data: { workspaceId: input.workspaceId, conversationId: input.conversationId },
+        });
       } catch (error) {
         ack?.(ackError(error));
       }

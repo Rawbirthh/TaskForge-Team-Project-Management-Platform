@@ -82,7 +82,9 @@ export interface NotificationCreatedPayload {
     | 'TASK_MENTION'
     | 'WORKSPACE_INVITATION'
     | 'TASK_WATCHED_UPDATE'
-    | 'ACCESS_CHANGED';
+    | 'ACCESS_CHANGED'
+    | 'TASK_DUE_REMINDER'
+    | 'CHAT_DM_MESSAGE';
   createdAt: string;
   workspaceId?: string;
   projectId?: string;
@@ -97,6 +99,31 @@ export interface NotificationUnreadCountPayload {
   unreadCount: number;
 }
 
+export type ChatMessageChangedAction = 'created' | 'updated' | 'deleted';
+
+export interface ChatMessageRealtimeDto {
+  id: string;
+  conversationId: string;
+  workspaceId: string;
+  authorUserId: string;
+  authorDisplayName: string;
+  body: string | null;
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+}
+
+export interface ChatMessageChangedPayload {
+  v: 1;
+  action: ChatMessageChangedAction;
+  workspaceId: string;
+  conversationId: string;
+  messageId: string;
+  actorUserId: string;
+  occurredAt: string;
+  message: ChatMessageRealtimeDto;
+}
+
 export interface WorkspaceRoomData {
   workspaceId: string;
 }
@@ -104,6 +131,11 @@ export interface WorkspaceRoomData {
 export interface ProjectRoomData {
   workspaceId: string;
   projectId: string;
+}
+
+export interface ConversationRoomData {
+  workspaceId: string;
+  conversationId: string;
 }
 
 export interface RealtimeServerToClientEvents {
@@ -115,6 +147,9 @@ export interface RealtimeServerToClientEvents {
   'presence:updated': (payload: ProjectPresencePayload) => void;
   'notification:created': (payload: NotificationCreatedPayload) => void;
   'notification:unread-count': (payload: NotificationUnreadCountPayload) => void;
+  'chat:message-created': (payload: ChatMessageChangedPayload) => void;
+  'chat:message-updated': (payload: ChatMessageChangedPayload) => void;
+  'chat:message-deleted': (payload: ChatMessageChangedPayload) => void;
 }
 
 export interface RealtimeClientToServerEvents {
@@ -133,5 +168,13 @@ export interface RealtimeClientToServerEvents {
   'realtime:leave-project': (
     payload: { v: 1; workspaceId: string; projectId: string },
     ack?: (response: RealtimeAck<ProjectRoomData>) => void,
+  ) => void;
+  'realtime:join-conversation': (
+    payload: { v: 1; workspaceId: string; conversationId: string },
+    ack?: (response: RealtimeAck<ConversationRoomData>) => void,
+  ) => void;
+  'realtime:leave-conversation': (
+    payload: { v: 1; workspaceId: string; conversationId: string },
+    ack?: (response: RealtimeAck<ConversationRoomData>) => void,
   ) => void;
 }

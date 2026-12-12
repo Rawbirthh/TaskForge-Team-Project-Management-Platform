@@ -7,7 +7,7 @@ import type {
   ServerToClientEvents,
 } from './realtime.types.js';
 import type { PresenceViewerSource } from './realtime-presence.js';
-import { projectRoom, workspaceRoom } from './realtime-rooms.js';
+import { conversationRoom, projectRoom, workspaceRoom } from './realtime-rooms.js';
 
 export type RealtimeSocket = Socket<
   ClientToServerEvents,
@@ -21,6 +21,11 @@ export interface ProjectRoomRef {
   projectId: string;
 }
 
+export interface ConversationRoomRef {
+  workspaceId: string;
+  conversationId: string;
+}
+
 interface SocketMeta {
   userId: string;
   sessionId: string;
@@ -28,6 +33,8 @@ interface SocketMeta {
   workspaceIds: Set<string>;
   // projectId -> workspaceId (workspaceId needed for workspace-scoped eviction)
   projectIds: Map<string, string>;
+  // conversationId -> workspaceId (workspaceId needed for workspace-scoped eviction)
+  conversationIds: Map<string, string>;
 }
 
 function uniqueProjectRoomRefs(refs: ProjectRoomRef[]): ProjectRoomRef[] {
@@ -37,6 +44,8 @@ function uniqueProjectRoomRefs(refs: ProjectRoomRef[]): ProjectRoomRef[] {
   }
   return [...unique.values()];
 }
+
+// (reserved) conversation refs are tracked per socket; workspace eviction leaves matching rooms directly.
 
 export class RealtimeRegistry {
   private readonly socketsById = new Map<string, RealtimeSocket>();
@@ -53,6 +62,7 @@ export class RealtimeRegistry {
       displayName,
       workspaceIds: new Set(),
       projectIds: new Map(),
+      conversationIds: new Map(),
     });
 
     let userSet = this.socketIdsByUserId.get(userId);
@@ -118,6 +128,14 @@ export class RealtimeRegistry {
 
   trackProjectLeave(socketId: string, projectId: string): void {
     this.metaBySocketId.get(socketId)?.projectIds.delete(projectId);
+  }
+
+  trackConversationJoin(socketId: string, conversationId: string, workspaceId: string): void {
+    this.metaBySocketId.get(socketId)?.conversationIds.set(conversationId, workspaceId);
+  }
+
+  trackConversationLeave(socketId: string, conversationId: string): void {
+    this.metaBySocketId.get(socketId)?.conversationIds.delete(conversationId);
   }
 
   getProjectViewers(projectId: string): PresenceViewerSource[] {
@@ -204,6 +222,18 @@ export class RealtimeRegistry {
         await socket.leave(projectRoom(projectId));
         meta.projectIds.delete(projectId);
         affectedProjects.push({ workspaceId, projectId });
+      }
+
+      for (const [conversationId, conversationWorkspaceId] of [...meta.conversationIds.entries()]) {
+        if (conversationWorkspaceId !== workspaceId) continue;
+        socket.emit('realtime:authorization-revoked', {
+          v: 1,
+          scope: 'workspace',
+          workspaceId,
+          reason,
+        });
+        await socket.leave(conversationRoom(conversationId));
+        meta.conversationIds.delete(conversationId);
       }
     }
 

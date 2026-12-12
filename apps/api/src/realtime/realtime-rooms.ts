@@ -9,3 +9,7 @@ export function workspaceRoom(workspaceId: string): string {
 export function projectRoom(projectId: string): string {
   return `project:${projectId}`;
 }
+
+export function conversationRoom(conversationId: string): string {
+  return `conversation:${conversationId}`;
+}

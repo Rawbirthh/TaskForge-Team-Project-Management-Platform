@@ -4,7 +4,8 @@ export type NotificationType =
   | 'WORKSPACE_INVITATION'
   | 'TASK_WATCHED_UPDATE'
   | 'ACCESS_CHANGED'
-  | 'TASK_DUE_REMINDER';
+  | 'TASK_DUE_REMINDER'
+  | 'CHAT_DM_MESSAGE';
 
 export interface NotificationActor {
   id: string;

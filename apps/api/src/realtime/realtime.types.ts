@@ -103,7 +103,9 @@ export type NotificationType =
   | 'TASK_MENTION'
   | 'WORKSPACE_INVITATION'
   | 'TASK_WATCHED_UPDATE'
-  | 'ACCESS_CHANGED';
+  | 'ACCESS_CHANGED'
+  | 'TASK_DUE_REMINDER'
+  | 'CHAT_DM_MESSAGE';
 
 export interface NotificationCreatedPayload {
   v: 1;
@@ -124,6 +126,31 @@ export interface NotificationUnreadCountPayload {
   unreadCount: number;
 }
 
+export type ChatMessageChangedAction = 'created' | 'updated' | 'deleted';
+
+export interface ChatMessageRealtimeDto {
+  id: string;
+  conversationId: string;
+  workspaceId: string;
+  authorUserId: string;
+  authorDisplayName: string;
+  body: string | null;
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+}
+
+export interface ChatMessageChangedPayload {
+  v: 1;
+  action: ChatMessageChangedAction;
+  workspaceId: string;
+  conversationId: string;
+  messageId: string;
+  actorUserId: string;
+  occurredAt: string;
+  message: ChatMessageRealtimeDto;
+}
+
 export interface WorkspaceRoomData {
   workspaceId: string;
 }
@@ -131,6 +158,11 @@ export interface WorkspaceRoomData {
 export interface ProjectRoomData {
   workspaceId: string;
   projectId: string;
+}
+
+export interface ConversationRoomData {
+  workspaceId: string;
+  conversationId: string;
 }
 
 export interface ServerToClientEvents {
@@ -142,6 +174,9 @@ export interface ServerToClientEvents {
   'presence:updated': (payload: ProjectPresencePayload) => void;
   'notification:created': (payload: NotificationCreatedPayload) => void;
   'notification:unread-count': (payload: NotificationUnreadCountPayload) => void;
+  'chat:message-created': (payload: ChatMessageChangedPayload) => void;
+  'chat:message-updated': (payload: ChatMessageChangedPayload) => void;
+  'chat:message-deleted': (payload: ChatMessageChangedPayload) => void;
 }
 
 export interface ClientToServerEvents {
@@ -160,6 +195,14 @@ export interface ClientToServerEvents {
   'realtime:leave-project': (
     payload: unknown,
     ack?: (response: RealtimeAck<ProjectRoomData>) => void,
+  ) => void;
+  'realtime:join-conversation': (
+    payload: unknown,
+    ack?: (response: RealtimeAck<ConversationRoomData>) => void,
+  ) => void;
+  'realtime:leave-conversation': (
+    payload: unknown,
+    ack?: (response: RealtimeAck<ConversationRoomData>) => void,
   ) => void;
 }
 

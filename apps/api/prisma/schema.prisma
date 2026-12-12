@@ -64,6 +64,10 @@ model User {
   savedViews                   SavedView[]
   workspaceAuditActions        WorkspaceAuditLog[]   @relation("WorkspaceAuditActor")
   workspaceExportsRequested    WorkspaceExport[]     @relation("WorkspaceExportRequestedBy")
+  chatConversationsCreated     ChatConversation[]    @relation("ChatConversationCreatedBy")
+  chatConversationParticipants ChatConversationParticipant[]
+  chatMessagesAuthored         ChatMessage[]         @relation("ChatMessageAuthor")
+  chatMessagesDeleted          ChatMessage[]         @relation("ChatMessageDeletedBy")
 
   @@map("users")
 }
@@ -134,6 +138,9 @@ model Workspace {
   taskChecklistItems      TaskChecklistItem[]
   savedViews              SavedView[]
   exports                 WorkspaceExport[]
+  chatConversations       ChatConversation[]
+  chatConversationParticipants ChatConversationParticipant[]
+  chatMessages            ChatMessage[]
 
   @@index([deletionScheduledFor])
   @@map("workspaces")
@@ -778,6 +785,7 @@ enum NotificationType {
   TASK_WATCHED_UPDATE
   ACCESS_CHANGED
   TASK_DUE_REMINDER
+  CHAT_DM_MESSAGE
 
   @@map("notification_type")
 }
@@ -1200,4 +1208,75 @@ model TaskChecklistItem {
   @@index([projectId, taskId], map: "task_checklist_items_project_task_idx")
   @@index([workspaceId, taskId], map: "task_checklist_items_workspace_task_idx")
   @@map("task_checklist_items")
+}
+
+enum ChatConversationType {
+  WORKSPACE_CHANNEL
+  WORKSPACE_DM
+
+  @@map("chat_conversation_type")
+}
+
+model ChatConversation {
+  id              String               @id @default(cuid())
+  workspaceId     String               @map("workspace_id")
+  type            ChatConversationType
+  name            String?              @db.VarChar(80)
+  slug            String?              @db.VarChar(80)
+  dmKey           String?              @map("dm_key") @db.VarChar(64)
+  createdByUserId String?              @map("created_by_user_id")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+
+  workspace    Workspace                    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy    User?                        @relation("ChatConversationCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  participants ChatConversationParticipant[]
+  messages     ChatMessage[]
+
+  @@unique([workspaceId, type, slug], map: "chat_conversations_workspace_type_slug_key")
+  @@unique([workspaceId, type, dmKey], map: "chat_conversations_workspace_type_dm_key_key")
+  @@index([workspaceId, updatedAt, id], map: "chat_conversations_workspace_updated_idx")
+  @@index([workspaceId, type, updatedAt, id], map: "chat_conversations_workspace_type_updated_idx")
+  @@map("chat_conversations")
+}
+
+model ChatConversationParticipant {
+  id             String   @id @default(cuid())
+  conversationId String   @map("conversation_id")
+  workspaceId    String   @map("workspace_id")
+  userId         String   @map("user_id")
+  joinedAt       DateTime @default(now()) @map("joined_at")
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  workspace    Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId], map: "chat_conversation_participants_conversation_user_key")
+  @@index([userId, workspaceId], map: "chat_conversation_participants_user_workspace_idx")
+  @@index([workspaceId, conversationId], map: "chat_conversation_participants_workspace_conversation_idx")
+  @@index([conversationId, workspaceId], map: "chat_conversation_participants_conversation_workspace_idx")
+  @@map("chat_conversation_participants")
+}
+
+model ChatMessage {
+  id              String    @id @default(cuid())
+  workspaceId     String    @map("workspace_id")
+  conversationId  String    @map("conversation_id")
+  authorUserId    String    @map("author_user_id")
+  body            String    @db.VarChar(2000)
+  editedAt        DateTime? @map("edited_at")
+  deletedAt       DateTime? @map("deleted_at")
+  deletedByUserId String?   @map("deleted_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  workspace    Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author       User             @relation("ChatMessageAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+  deletedBy    User?            @relation("ChatMessageDeletedBy", fields: [deletedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt, id], map: "chat_messages_conversation_created_idx")
+  @@index([workspaceId, conversationId, createdAt, id], map: "chat_messages_workspace_conversation_created_idx")
+  @@index([authorUserId, createdAt], map: "chat_messages_author_created_idx")
+  @@map("chat_messages")
 }

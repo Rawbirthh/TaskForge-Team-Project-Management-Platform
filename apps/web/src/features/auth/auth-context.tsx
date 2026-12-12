@@ -70,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const meQuery = useQuery({
     queryKey: ['me'],
-    queryFn: () => apiRequest<PublicUser>('/me'),
+    queryFn: () => apiRequest<{ user: PublicUser }>('/me').then((data) => data.user),
     enabled: Boolean(accessToken),
   });
 
@@ -126,17 +126,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [clearSessionCaches]);
 
+  // Defensive: tolerate either /me response shape ({ user } or flat user) so
+  // identity-dependent UI (e.g. chat "own message" alignment) never sees a
+  // wrapped object where a user is expected.
+  const meData = meQuery.data as PublicUser | { user: PublicUser } | undefined;
+  const resolvedUser: PublicUser | null = meData ? ('user' in meData ? meData.user : meData) : null;
+
   const value = useMemo<AuthContextValue>(
     () => ({
       accessToken,
-      user: meQuery.data ?? null,
+      user: resolvedUser,
       isLoading: meQuery.isLoading && Boolean(accessToken),
       isRestoring,
       login,
       register,
       logout,
     }),
-    [accessToken, meQuery.data, meQuery.isLoading, isRestoring, login, register, logout],
+    [accessToken, resolvedUser, meQuery.isLoading, isRestoring, login, register, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

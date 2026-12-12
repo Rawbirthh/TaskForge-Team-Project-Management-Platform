@@ -19,6 +19,7 @@ import { SearchPage } from '@/pages/search-page';
 import { MyWorkPage } from '@/pages/my-work-page';
 import { WorkspaceAnalyticsPage } from '@/pages/workspace-analytics-page';
 import { ProjectTemplatesPage } from '@/pages/project-templates-page';
+import { ChatPage } from '@/pages/chat-page';
 import { AcceptInvitationPage } from '@/pages/accept-invitation-page';
 import { ForgotPasswordPage } from '@/pages/forgot-password-page';
 import { LandingPage } from '@/pages/landing-page';
@@ -94,6 +95,7 @@ export const routes: RouteObject[] = [
           { path: 'search', element: <SearchPage /> },
           { path: 'my-work', element: <MyWorkPage /> },
           { path: 'analytics', element: <WorkspaceAnalyticsPage /> },
+          { path: 'chat', element: <ChatPage /> },
           { path: 'project-templates', element: <ProjectTemplatesPage /> },
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'projects/new', element: <ProjectCreatePage /> },

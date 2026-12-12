@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   ListTodo,
   Menu,
+  MessagesSquare,
   Search,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -52,6 +53,7 @@ const navItems: NavItem[] = [
   { label: 'Search', icon: Search, to: '/app/search' },
   { label: 'My work', icon: ListTodo, to: '/app/my-work' },
   { label: 'Analytics', icon: BarChart3, to: '/app/analytics' },
+  { label: 'Chat', icon: MessagesSquare, to: '/app/chat' },
 ];
 
 function notificationText(value: unknown): string | null {
@@ -111,12 +113,25 @@ function notificationMessage(item: NotificationItem): string {
       const when = kind === 'DUE_TOMORROW' ? 'due tomorrow' : 'due today';
       return `Reminder: ${taskKey ? `${taskKey} ` : 'A task '}is ${when}${dueDate ? ` (${dueDate})` : ''}.`;
     }
+    case 'CHAT_DM_MESSAGE': {
+      const sender = notificationText(p.senderDisplayName) ?? actor;
+      return `${sender} sent you a direct message.`;
+    }
     default:
       return `${actor} sent you a notification.`;
   }
 }
 
 function notificationLink(item: NotificationItem): string {
+  if (item.type === 'CHAT_DM_MESSAGE') {
+    const p = item.payload ?? {};
+    const conversationId = notificationText(p.conversationId);
+    const params = new URLSearchParams();
+    if (item.workspaceId) params.set('workspace', item.workspaceId);
+    if (conversationId) params.set('conversation', conversationId);
+    const qs = params.toString();
+    return qs ? `/app/chat?${qs}` : '/app/chat';
+  }
   if (item.projectId && item.taskId) return `/app/projects/${item.projectId}/tasks/${item.taskId}`;
   if (item.type === 'WORKSPACE_INVITATION') return '/accept-invitation';
   if (item.projectId) return `/app/projects/${item.projectId}`;

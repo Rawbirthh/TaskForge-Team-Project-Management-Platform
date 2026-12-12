@@ -6,7 +6,7 @@
 
 ## How to reference a feature in OpenCode
 
-Features use simple, global numbers from **Feature 1** through **Feature 43**. Each feature has its own objective, dependencies, scope, rules, acceptance criteria, and test expectations. Features marked **deferred** are retained for future reference and are not part of the active portfolio implementation scope.
+Features use simple, global numbers from **Feature 1** through **Feature 44**. Each feature has its own objective, dependencies, scope, rules, acceptance criteria, and test expectations. Features marked **deferred** are retained for future reference and are not part of the active portfolio implementation scope.
 
 Architect one feature without coding:
 
@@ -30,7 +30,7 @@ Replace `1` with the feature number you want. If dependencies are incomplete, th
 
 ## Product summary
 
-Build **TaskForge**, a web-based project and task management platform for small teams. Workspaces contain members and projects. Projects contain configurable workflows, tasks, boards, comments, files, activity, and workspace chat (team channel + 1:1 DMs). Team members can assign work, track deadlines, collaborate in real time, and monitor delivery progress.
+Build **TaskForge**, a web-based project and task management platform for small teams. Workspaces contain members and projects. Projects contain configurable workflows, tasks, boards, calendars, comments, files, activity, and workspace chat (team channel + 1:1 DMs). Team members can assign work, track deadlines, collaborate in real time, and monitor delivery progress.
 
 The product should feel like a focused, approachable mini Jira rather than an enterprise issue tracker. The first usable release should provide secure accounts, workspace collaboration, projects, tasks, a Kanban board, comments, and reliable authorization. Real-time collaboration, file uploads, notifications, reminders, activity history, search, analytics, and workspace chat follow in dependency order.
 
@@ -282,6 +282,7 @@ Implement features in dependency order. The phases group related capabilities; t
 - **Feature 32 — Personal “My Work” dashboard**
 - **Feature 33 — Saved views and reusable filters**
 - **Feature 34 — Project analytics and team workload dashboard**
+- **Feature 44 — Project calendar view (read-only)**
 
 ### Phase 7 — Advanced project planning
 
@@ -309,7 +310,7 @@ Implement features in dependency order. The phases group related capabilities; t
 
 ### Recommended portfolio MVP
 
-A convincing first public demo does not require all 42 features. Prioritize a complete vertical slice that a recruiter can understand and try:
+A convincing first public demo does not require all 44 features. Prioritize a complete vertical slice that a recruiter can understand and try:
 
 1. Features 1–12: verified app foundation, secure accounts, workspace, membership/permissions, and projects.
 2. Features 13–19: configurable task workflow, task management, list view, Kanban board, safe drag-and-drop, and subtasks.
@@ -317,7 +318,7 @@ A convincing first public demo does not require all 42 features. Prioritize a co
 4. Features 25–30: authorized real-time updates, persistent notifications, queue processing, and reminders.
 5. Features 31–34: search, personal work dashboard, saved filters, and useful analytics.
 
-Features 35–43 extend the product and strengthen its operational story. Complete core authorization, data integrity, tests, and deployment before adding advanced features merely to increase the feature count.
+Features 35–44 extend the product and strengthen its operational story. Complete core authorization, data integrity, tests, and deployment before adding advanced features merely to increase the feature count.
 
 ---
 
@@ -1614,6 +1615,64 @@ Features 35–43 extend the product and strengthen its operational story. Comple
 - Authorization: non-member, non-participant DM access, revoked membership, and cross-workspace access denial.
 - Socket.IO: authenticated join to authorized channel/DM rooms only, message event delivery after commit, no cross-workspace/non-participant leak, and reconnect/refetch behavior.
 - UI: conversation list/message list loading/empty/error states, send pending state, optimistic/confirmed message rendering behavior, and safe text rendering (no HTML/script execution).
+
+---
+
+## Feature 44 - Project calendar view (read-only)
+
+**Objective:** Let authorized project users see tasks and milestones by date in a read-only calendar view, so deadlines and upcoming work can be planned without changing any task data.
+
+**Dependencies:** Feature 11, Feature 15, Feature 16, Feature 32, Feature 35.
+
+**In scope:**
+
+- Add a project-scoped, read-only calendar view that shows tasks by calendar date for a bounded date range.
+- Show a task on its due date; if a task has a start date but no due date, show it on its start date. Tasks with neither date are excluded from the calendar (they remain available in list and board views).
+- Show project milestones on their target dates (Feature 35) within the same range.
+- Support month/week navigation within the bounded range and an agenda/list presentation that remains usable on narrow screens.
+- Support useful filters consistent with the task list (for example assignee, priority, status category, milestone) using allowlisted values.
+- Provide bounded server-side date-range reads: validated `from`/`to` calendar dates (YYYY-MM-DD), a maximum range length, and a maximum number of returned items with an explicit truncation signal instead of silent omission.
+- Display concise task summaries (key, title, status, priority, assignee, due/start date, milestone) and milestone summaries (name, target date, status); link each item to its existing authorized detail view.
+- Preserve range/navigation and filter state in URL query parameters where practical, following task-list and My Work conventions.
+- Show loading, empty (no dated work in range), error, and permission-denied states, plus overdue/today indication computed with documented date-only semantics.
+
+**Out of scope:**
+
+- Gantt charts, drag-to-reschedule, editing dates from the calendar, and any calendar mutation endpoint.
+- Dependency critical-path scheduling or automatic date changes when dependencies change (Feature 36 remains relationships only).
+- Cross-project portfolio roadmaps, personal calendar export/subscription (for example iCal), holidays/working-day calendars, and sprint planning.
+- Time tracking or capacity forecasting.
+
+**Rules:**
+
+- The calendar is a read-only presentation of existing task and milestone data. It must not introduce a separate task lifecycle, bypass task update services, or persist calendar-specific task state.
+- Enforce workspace membership and project read access server-side through the same authorized project scope used by task list/board reads. Never trust client-supplied workspace, project, assignee, or date values as authorization.
+- Private project tasks, milestones, and any counts must never leak to users without current project access, including through filters, totals, or error messages.
+- Treat startDate, dueDate, and milestone targetDate as date-only calendar dates. Do not shift them by UTC conversion or browser locale parsing. Use the actor's stored time zone only to determine "today" and overdue presentation.
+- Bound every range request server-side (maximum range length and maximum returned items, both validated with Zod). Return an explicit truncation signal when a cap is hit; never load all project tasks into memory or the browser to build the view.
+- Exclude archived tasks by default, consistent with task list defaults; any inclusion of completed or archived items must follow documented task-list rules and remain filterable.
+- Reuse shared task and project-access query logic where practical instead of duplicating authorization or filter semantics. Select only calendar DTO fields; do not return descriptions or other payloads the calendar does not need.
+- Date changes made elsewhere (task edit, recurrence generation) are reflected through normal queries and query invalidation; this feature adds no new Socket.IO event type.
+
+**Acceptance criteria:**
+
+- An authorized project user can open the calendar and see dated tasks grouped on the correct calendar dates for the selected range, plus milestones on their target dates.
+- Undated tasks do not appear on the calendar and are not counted in calendar totals; start-date-only tasks appear on their start date.
+- Range navigation stays within the server-enforced maximum range, and oversized or reversed ranges are rejected with safe validation errors.
+- When item caps are reached, the UI shows that results are truncated/incomplete instead of silently omitting work.
+- Non-members, users without access to a private project, and revoked members cannot read calendar data or infer counts for that project.
+- Clicking a task or milestone opens its existing authorized detail view; revoked access at navigation time is denied by that view's normal checks.
+- Empty ranges, loading, and error states are clear, and the view remains keyboard-accessible with no drag-only interaction.
+
+**Tests:**
+
+- Authorization: project read access required; non-member, private-project non-member, cross-workspace, and revoked-member denial; no count leakage.
+- Date-range validation: invalid or malformed dates, reversed range, range over the maximum, and missing bounds.
+- Grouping correctness: due-date placement, start-date-only placement, undated exclusion, milestone target-date placement, inclusive range boundaries, and stable same-day ordering.
+- Date semantics: date-only values are not shifted by time zones; today/overdue presentation follows actor time-zone rules at day boundaries.
+- Filters and bounds: assignee/priority/status/milestone filters, archived exclusion by default, item-cap truncation signal, and representative query bounds (no unbounded load).
+- UI: month/week/agenda rendering, empty/loading/error states, URL state restoration, keyboard navigation, and click-through to authorized detail views.
+
 ## Later capabilities and product boundaries
 
 - TaskForge is a portfolio-first product. Do not add payment processing, subscriptions, paid seats, or billing dependencies to the active roadmap.
@@ -1623,7 +1682,7 @@ Features 35–43 extend the product and strengthen its operational story. Comple
 - Do not add a public bucket for task files. All private file access must be authorized and time-limited.
 - Do not add public/anonymous chat. Chat must remain workspace-scoped, authorized, persisted through the API/database, and delivered in real time only through authorized Socket.IO rooms. Feature 43 includes workspace General chat and workspace-scoped 1:1 DMs between active members of the same workspace; group DMs and cross-workspace chat remain out of scope unless separately approved.
 - Do not add AI-generated plans, task ranking, employee productivity scoring, or automated management decisions.
-- Do not add time tracking, Gantt scheduling, sprint planning, epics, custom fields, or complex workflow automation without a separate approved feature proposal.
+- Do not add time tracking, sprint planning, epics, custom fields, or complex workflow automation without a separate approved feature proposal. Gantt scheduling and drag-to-reschedule date editing remain out of scope; Feature 44 is limited to a read-only calendar presentation of existing task and milestone dates and adds no scheduling or mutation behavior.
 - A workspace member is not automatically a member of every private project. Project authorization must remain distinct from workspace membership.
 - Revoked membership must take effect across the API, file downloads, background jobs, notifications, and Socket.IO rooms.
 - A feature should deliver a working, verifiable vertical slice with tests rather than a large UI mockup without persistence or authorization.

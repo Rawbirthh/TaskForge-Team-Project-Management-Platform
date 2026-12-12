@@ -1,6 +1,7 @@
 ﻿import { io, type Socket } from 'socket.io-client';
 import { getAccessToken, refreshAccessToken } from '@/lib/api-client';
 import type {
+  ConversationRoomData,
   RealtimeAck,
   RealtimeClientToServerEvents,
   RealtimeServerToClientEvents,
@@ -116,4 +117,32 @@ export async function leaveProjectRoom(
     workspaceId,
     projectId,
   })) as RealtimeAck<ProjectRoomData>;
+}
+
+export async function joinConversationRoom(
+  workspaceId: string,
+  conversationId: string,
+): Promise<RealtimeAck<ConversationRoomData>> {
+  const s = connectRealtime();
+  if (!s) {
+    return { ok: false, error: { code: 'UNAUTHENTICATED', message: 'Not authenticated' } };
+  }
+  return (await s.emitWithAck('realtime:join-conversation', {
+    v: 1,
+    workspaceId,
+    conversationId,
+  })) as RealtimeAck<ConversationRoomData>;
+}
+
+export async function leaveConversationRoom(
+  workspaceId: string,
+  conversationId: string,
+): Promise<RealtimeAck<ConversationRoomData>> {
+  const s = getRealtimeSocket();
+  if (!s) return { ok: true, data: { workspaceId, conversationId } };
+  return (await s.emitWithAck('realtime:leave-conversation', {
+    v: 1,
+    workspaceId,
+    conversationId,
+  })) as RealtimeAck<ConversationRoomData>;
 }

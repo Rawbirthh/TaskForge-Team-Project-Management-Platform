@@ -15,9 +15,16 @@ export const realtimeProjectRoomSchema = z.object({
   projectId: z.string().cuid(),
 });
 
+export const realtimeConversationRoomSchema = z.object({
+  v: z.literal(1),
+  workspaceId: z.string().cuid(),
+  conversationId: z.string().cuid(),
+});
+
 export type SocketAuthInput = z.infer<typeof socketAuthSchema>;
 export type RealtimeWorkspaceRoomInput = z.infer<typeof realtimeWorkspaceRoomSchema>;
 export type RealtimeProjectRoomInput = z.infer<typeof realtimeProjectRoomSchema>;
+export type RealtimeConversationRoomInput = z.infer<typeof realtimeConversationRoomSchema>;
 
 export const COMMENT_CHANGED_ACTIONS = [
   'created',
@@ -117,6 +124,8 @@ export const notificationTypeSchema = z.enum([
   'WORKSPACE_INVITATION',
   'TASK_WATCHED_UPDATE',
   'ACCESS_CHANGED',
+  'TASK_DUE_REMINDER',
+  'CHAT_DM_MESSAGE',
 ]);
 
 export const notificationCreatedPayloadSchema = z.object({
@@ -136,4 +145,29 @@ export const notificationUnreadCountPayloadSchema = z.object({
   v: z.literal(1),
   recipientUserId: z.string().cuid(),
   unreadCount: z.number().int().min(0),
+});
+
+export const chatMessageChangedActionSchema = z.enum(['created', 'updated', 'deleted']);
+
+export const chatMessageRealtimeDtoSchema = z.object({
+  id: z.string().cuid(),
+  conversationId: z.string().cuid(),
+  workspaceId: z.string().cuid(),
+  authorUserId: z.string().cuid(),
+  authorDisplayName: z.string().trim().min(1).max(120),
+  body: z.string().max(2000).nullable(),
+  createdAt: z.string().datetime(),
+  editedAt: z.string().datetime().nullable(),
+  deletedAt: z.string().datetime().nullable(),
+});
+
+export const chatMessageChangedPayloadSchema = z.object({
+  v: z.literal(1),
+  action: chatMessageChangedActionSchema,
+  workspaceId: z.string().cuid(),
+  conversationId: z.string().cuid(),
+  messageId: z.string().cuid(),
+  actorUserId: z.string().cuid(),
+  occurredAt: z.string().datetime(),
+  message: chatMessageRealtimeDtoSchema,
 });
