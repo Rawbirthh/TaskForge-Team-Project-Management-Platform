@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
+  CalendarDays,
   CheckCheck,
   ChevronDown,
   FileStack,
@@ -53,6 +54,7 @@ const navItems: NavItem[] = [
   { label: 'Search', icon: Search, to: '/app/search' },
   { label: 'My work', icon: ListTodo, to: '/app/my-work' },
   { label: 'Analytics', icon: BarChart3, to: '/app/analytics' },
+  { label: 'Calendar', icon: CalendarDays, to: '/app/calendar' },
   { label: 'Chat', icon: MessagesSquare, to: '/app/chat' },
 ];
 

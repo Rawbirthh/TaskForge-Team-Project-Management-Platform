@@ -353,6 +353,12 @@ export function ProjectDetailPage() {
           >
             Task list
           </Link>
+          <Link
+            to={`/app/projects/${projectId}/calendar`}
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            Calendar
+          </Link>
           <a
             href="#project-activity"
             className={buttonVariants({ variant: 'secondary', size: 'sm' })}

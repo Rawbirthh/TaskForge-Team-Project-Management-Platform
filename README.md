@@ -2,19 +2,20 @@
 
 TaskForge is a multi-tenant team project management platform (portfolio project) built with a single Express API, a single React app, MySQL/MariaDB + Prisma, Socket.IO, and BullMQ/Redis workers.
 
-It supports workspaces, memberships/roles, projects, configurable task workflows, Kanban + list views, collaboration (comments/mentions/attachments/activity/watchers), notifications/reminders, search/My Work/saved views/analytics, and workspace lifecycle/admin features.
+It supports workspaces, memberships/roles, projects, configurable task workflows, Kanban + list + calendar views, collaboration (comments/mentions/attachments/activity/watchers), notifications/reminders, workspace chat (channel + DMs), search/My Work/saved views/analytics, and workspace lifecycle/admin features.
 
 > Product source of truth: `project-overview.md`. Engineering rules: `AGENTS.md`. Feature specs: `docs/specs/`.
 
 ## Feature highlights
 
-- **Auth & accounts:** register/login/logout, JWT access token + rotating refresh cookie, DB-backed sessions, password reset/change, profile/preferences.
-- **Workspaces:** create/switch workspaces, invitations, roles/permissions, member admin, settings, audit log, archive/export/deletion lifecycle.
-- **Projects:** CRUD/lifecycle, visibility/membership, workflow statuses, labels, templates, milestones.
-- **Tasks:** create/edit/archive, assignees/priority/dates/labels, subtasks, checklist, dependencies, recurrence, watchers.
-- **Views:** project task list, Kanban board with drag-and-drop, search, My Work, saved views, analytics.
-- **Collaboration:** comments/mentions/reactions, task attachments, task/project activity history.
-- **Realtime & async:** Socket.IO task/comment/presence/notification updates (authorized rooms), BullMQ workers for reminders/notifications/export/cleanup.
+- **Auth & accounts:** register/login/logout, email verification, JWT access token + rotating refresh cookie, DB-backed sessions, password reset/change, profile/preferences/time zone.
+- **Workspaces:** create/switch workspaces, invitations, roles/permissions (owner/admin/member/guest), member admin, settings, audit log, archive/export/deletion lifecycle.
+- **Projects:** CRUD/lifecycle (active/archived), visibility (workspace/private), project membership/roles, workflow statuses, labels, project templates, milestones.
+- **Tasks:** create/edit/archive/restore, assignees, priority, start/due dates, labels, subtasks, checklists, dependencies/blockers, recurrence, watchers.
+- **Views & planning:** project task list (filters/sort/pagination), Kanban board with drag-and-drop, project calendar + workspace calendar (read-only, date-range/task/milestone views), search, My Work, saved views, project/workspace analytics.
+- **Collaboration:** task comments/mentions/reactions, task attachments, task/project activity history.
+- **Chat:** workspace General channel and workspace-scoped 1:1 DMs (persisted messages, realtime delivery, authorized Socket.IO rooms).
+- **Realtime & async:** Socket.IO task/comment/presence/notification/chat updates (authorized rooms), BullMQ + Redis workers for outbox fan-out, reminders/notification emails, exports/cleanup, and recurrence dispatch.
 
 ## Architecture
 
@@ -169,7 +170,8 @@ Suggested walkthrough:
 2. Open `TaskForge Demo` workspace and `DEMO` project.
 3. View board/list/task detail; move a task.
 4. Open comments/activity/notifications.
-5. Try Search, My Work, Saved Views, and Analytics.
+5. Try Search, My Work, Saved Views, Calendar, and Analytics.
+6. Open Chat for the workspace General channel / DMs (if another demo member is available).
 
 ## Tests / quality checks
 

@@ -20,6 +20,7 @@ import { analyticsRouter } from './analytics.routes.js';
 import { projectTemplatesRouter } from './project-templates.routes.js';
 import { auditLogsRouter } from './audit-logs.routes.js';
 import { chatRouter } from './chat.routes.js';
+import { projectCalendarRouter, workspaceCalendarRouter } from './calendar.routes.js';
 import { requireAuth } from '../middleware/auth.js';
 import { authController } from '../controllers/auth.controller.js';
 
@@ -48,6 +49,7 @@ apiRouter.use('/workspaces/:workspaceId/projects/:projectId/board', boardRouter)
 apiRouter.use('/workspaces/:workspaceId/projects/:projectId/tasks', tasksRouter);
 apiRouter.use('/workspaces/:workspaceId/projects/:projectId/labels', projectLabelsRouter);
 apiRouter.use('/workspaces/:workspaceId/projects/:projectId/milestones', milestonesRouter);
+apiRouter.use('/workspaces/:workspaceId/projects/:projectId/calendar', projectCalendarRouter);
 apiRouter.use('/workspaces/:workspaceId/project-templates', projectTemplatesRouter);
 apiRouter.use('/workspaces/:workspaceId/projects', projectsRouter);
 apiRouter.use('/workspaces/:workspaceId/search', searchRouter);
@@ -56,6 +58,7 @@ apiRouter.use('/workspaces/:workspaceId/saved-views', savedViewsRouter);
 apiRouter.use('/workspaces/:workspaceId/analytics', analyticsRouter);
 apiRouter.use('/workspaces/:workspaceId/audit-logs', auditLogsRouter);
 apiRouter.use('/workspaces/:workspaceId/chat', chatRouter);
+apiRouter.use('/workspaces/:workspaceId/calendar', workspaceCalendarRouter);
 apiRouter.use('/workspaces', workspacesRouter);
 apiRouter.use('/invitations', invitationsRouter);
 apiRouter.use('/notifications', notificationsRouter);

@@ -18,6 +18,8 @@ import { NotificationsPage } from '@/pages/notifications-page';
 import { SearchPage } from '@/pages/search-page';
 import { MyWorkPage } from '@/pages/my-work-page';
 import { WorkspaceAnalyticsPage } from '@/pages/workspace-analytics-page';
+import { WorkspaceCalendarPage } from '@/pages/workspace-calendar-page';
+import { ProjectCalendarPage } from '@/pages/project-calendar-page';
 import { ProjectTemplatesPage } from '@/pages/project-templates-page';
 import { ChatPage } from '@/pages/chat-page';
 import { AcceptInvitationPage } from '@/pages/accept-invitation-page';
@@ -95,6 +97,7 @@ export const routes: RouteObject[] = [
           { path: 'search', element: <SearchPage /> },
           { path: 'my-work', element: <MyWorkPage /> },
           { path: 'analytics', element: <WorkspaceAnalyticsPage /> },
+          { path: 'calendar', element: <WorkspaceCalendarPage /> },
           { path: 'chat', element: <ChatPage /> },
           { path: 'project-templates', element: <ProjectTemplatesPage /> },
           { path: 'projects', element: <ProjectsPage /> },
@@ -103,6 +106,7 @@ export const routes: RouteObject[] = [
           { path: 'projects/:projectId', element: <ProjectDetailPage /> },
           { path: 'projects/:projectId/board', element: <TaskBoardPage /> },
           { path: 'projects/:projectId/tasks', element: <TaskListPage /> },
+          { path: 'projects/:projectId/calendar', element: <ProjectCalendarPage /> },
           { path: 'projects/:projectId/tasks/:taskId', element: <TaskDetailPage /> },
           { path: 'workspaces/new', element: <WorkspaceCreatePage /> },
           { path: 'workspaces/:workspaceId/settings', element: <WorkspaceSettingsPage /> },
