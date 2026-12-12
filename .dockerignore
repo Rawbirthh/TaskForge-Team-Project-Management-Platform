@@ -1,0 +1,37 @@
+# Version control / local agent state
+.git
+.gitignore
+.opencode
+.github
+docs
+memory.md
+*.md
+
+# Dependencies and build output are installed/built inside the image
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+**/coverage
+*.tsbuildinfo
+
+# Never copy env files or secrets into a build context
+.env
+.env.*
+apps/**/.env
+apps/**/.env.*
+
+# Local runtime data and test output
+.data
+apps/api/.data
+*.log
+playwright-report
+test-results
+blob-report
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.idea
+.vscode

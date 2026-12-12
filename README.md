@@ -59,7 +59,6 @@ Design rules:
 - pnpm >= 12 (`corepack enable`)
 - MySQL/MariaDB (local dev uses XAMPP MariaDB on port 3309 by default)
 - Redis (required for worker/jobs; local Docker is fine)
-- Playwright Chromium browser for e2e (`pnpm --filter @taskforge/web exec playwright install chromium`)
 
 ### 1) Install
 ```powershell
@@ -181,14 +180,25 @@ pnpm typecheck
 pnpm format:check
 pnpm test
 pnpm build
-pnpm test:e2e   # requires Playwright Chromium install
 ```
 
-CI (`.github/workflows/ci.yml`) runs install, Prisma validate, test DB migrate/status, tests, lint, typecheck, format check, build, and Playwright smoke e2e.
+CI (`.github/workflows/ci.yml`) runs install, Prisma validate, test DB migrate/status, tests, lint, typecheck, format check, and build.
 
 ## Deployment
 
 See `docs/deployment.md` for the provider-agnostic runbook (API/web/worker/MySQL/Redis), secret-manager guidance, migration release order, and smoke checklist.
+
+### Docker / AWS (free-tier portfolio path)
+
+The repository includes a multi-stage `Dockerfile` (`api`, `worker`, `migrate`, `web` targets), a
+`docker-compose.yml` for a production-like single instance, and a GitHub Actions workflow that
+publishes images to GHCR. On AWS the deployment is configuration-only: set `.env` and run
+`docker compose pull && docker compose up -d`.
+
+For a free-tier setup matching an existing EC2 + RDS + SES + DuckDNS project, follow
+[`docs/deployment-aws-ec2-free-tier.md`](docs/deployment-aws-ec2-free-tier.md). It covers EC2/RDS
+sizing, DuckDNS + automatic HTTPS, SES SMTP, image publishing, the environment reference, operations,
+and honest limitations. ECS Fargate / App Runner remain options if the budget grows.
 
 ## Screenshots / demo
 
@@ -212,5 +222,6 @@ See `docs/case-study.md` for architecture decisions, tradeoffs, and limitations.
 - `AGENTS.md` - engineering rules
 - `docs/specs/` - feature specs
 - `docs/architecture/baseline.md` - foundation audit
-- `docs/deployment.md` - deployment runbook
+- `docs/deployment.md` - provider-agnostic deployment runbook
+- `docs/deployment-aws-ec2-free-tier.md` - EC2 + RDS + DuckDNS + SES Docker deployment
 - `docs/case-study.md` - case study

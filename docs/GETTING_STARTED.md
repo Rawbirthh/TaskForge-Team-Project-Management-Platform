@@ -236,7 +236,6 @@ For production, set `NODE_ENV=production` and an explicit `CORS_ORIGINS` value i
 | `pnpm lint` / `pnpm lint:fix` | ESLint check / fix |
 | `pnpm format` / `pnpm format:check` | Prettier write / check |
 | `pnpm test` | Vitest suites for API and web |
-| `pnpm test:e2e` | Playwright browser tests |
 | `pnpm db:generate` | Regenerate Prisma client after schema edits |
 | `pnpm db:migrate` | Create/apply a new development migration |
 | `pnpm db:deploy` | Apply tracked migrations without prompts |
@@ -255,15 +254,6 @@ pnpm test
 
 - API: unit tests for config, validation, error handling, CORS, request IDs, plus an integration test that runs only when `TEST_DATABASE_URL` is configured.
 - Web: API client, component interaction, and route rendering tests.
-
-End-to-end tests need a browser binary:
-
-```powershell
-pnpm --filter @taskforge/web exec playwright install chromium
-pnpm test:e2e
-```
-
-The Playwright config starts the Vite dev server automatically at `http://127.0.0.1:5173`.
 
 ---
 

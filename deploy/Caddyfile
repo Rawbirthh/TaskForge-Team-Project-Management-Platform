@@ -1,0 +1,22 @@
+# Caddy terminates TLS and is the single public entrypoint.
+# DOMAIN and API_UPSTREAM are injected from docker compose / container env.
+{$DOMAIN} {
+	encode zstd gzip
+
+	# REST API (VITE_API_BASE_URL defaults to /api/v1 in the web build).
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM}
+	}
+
+	# Socket.IO (the web client connects to the same origin).
+	handle /socket.io/* {
+		reverse_proxy {$API_UPSTREAM}
+	}
+
+	# Static Vite build with SPA fallback for client-side routes.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

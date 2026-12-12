@@ -1,0 +1,109 @@
+name: taskforge
+
+# Production-like stack for a single EC2 instance.
+# Managed RDS MariaDB is supplied via DATABASE_URL in .env (not a container).
+# Copy deploy/.env.example -> .env, fill it in, then run:
+#   docker compose pull && docker compose up -d
+# Or build locally from source: docker compose build && docker compose up -d
+
+services:
+  # One-shot: applies tracked Prisma migrations, then exits.
+  migrate:
+    image: ${MIGRATE_IMAGE:-ghcr.io/rawbirthh/taskforge-migrate:latest}
+    build:
+      context: .
+      target: migrate
+    env_file: .env
+    restart: 'no'
+
+  # Redis is only needed by the BullMQ worker. Running it here keeps the
+  # free-tier bill at zero (no ElastiCache) on a single instance.
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # Express + Socket.IO API.
+  api:
+    image: ${API_IMAGE:-ghcr.io/rawbirthh/taskforge-api:latest}
+    build:
+      context: .
+      target: api
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+      TRUST_PROXY: 'true'
+      STORAGE_LOCAL_ROOT: /data/attachments
+      WORKSPACE_EXPORT_LOCAL_ROOT: /data/workspace-exports
+    volumes:
+      - attachments:/data/attachments
+      - exports:/data/workspace-exports
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  # BullMQ worker: reminders, exports, cleanup, recurrence, outbox fan-out.
+  worker:
+    image: ${WORKER_IMAGE:-ghcr.io/rawbirthh/taskforge-worker:latest}
+    build:
+      context: .
+      target: worker
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+      STORAGE_LOCAL_ROOT: /data/attachments
+      WORKSPACE_EXPORT_LOCAL_ROOT: /data/workspace-exports
+    volumes:
+      - attachments:/data/attachments
+      - exports:/data/workspace-exports
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Caddy: static web build + reverse proxy + automatic HTTPS.
+  web:
+    image: ${WEB_IMAGE:-ghcr.io/rawbirthh/taskforge-web:latest}
+    build:
+      context: .
+      target: web
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      API_UPSTREAM: ${API_UPSTREAM:-http://api:4000}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - caddy-data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  attachments:
+  exports:
+  redis-data:
+  caddy-data:
