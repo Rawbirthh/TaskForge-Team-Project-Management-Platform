@@ -21,6 +21,8 @@ export async function dispatchQueueBackedOutboxOnce(
       'TASK_DUE_REMINDER_DISPATCH',
       'NOTIFICATION_EMAIL_SEND',
       'TASK_RECURRENCE_DISPATCH',
+      'WORKSPACE_EXPORT_GENERATE',
+      'WORKSPACE_DELETION_FINALIZE',
     ],
     limit,
     workerId,
@@ -63,6 +65,22 @@ export async function dispatchQueueBackedOutboxOnce(
         });
       } else if (event.type === 'TASK_RECURRENCE_DISPATCH') {
         await queues.maintenance.add('task-recurrence-dispatch', event.payload, {
+          jobId: event.id,
+          attempts: env.JOB_DEFAULT_ATTEMPTS,
+          backoff: { type: 'exponential', delay: env.JOB_DEFAULT_BACKOFF_MS },
+          removeOnComplete: 1000,
+          removeOnFail: 5000,
+        });
+      } else if (event.type === 'WORKSPACE_EXPORT_GENERATE') {
+        await queues.maintenance.add('workspace-export-generate', event.payload, {
+          jobId: event.id,
+          attempts: env.JOB_DEFAULT_ATTEMPTS,
+          backoff: { type: 'exponential', delay: env.JOB_DEFAULT_BACKOFF_MS },
+          removeOnComplete: 1000,
+          removeOnFail: 5000,
+        });
+      } else if (event.type === 'WORKSPACE_DELETION_FINALIZE') {
+        await queues.maintenance.add('workspace-deletion-finalize', event.payload, {
           jobId: event.id,
           attempts: env.JOB_DEFAULT_ATTEMPTS,
           backoff: { type: 'exponential', delay: env.JOB_DEFAULT_BACKOFF_MS },

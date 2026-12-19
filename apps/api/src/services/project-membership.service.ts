@@ -15,6 +15,7 @@ import { recordTaskActivity } from './task-activity.service.js';
 import { evictRealtimeUserFromProject } from '../realtime/realtime-eviction.js';
 import { createNotificationsForRecipients } from './notification.service.js';
 import { recordWorkspaceAuditEvent } from './audit-log.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 
 export interface ProjectMemberDto {
   id: string;
@@ -193,6 +194,7 @@ export async function addProjectMember(
   input: AddProjectMemberInput,
   options?: { requestId?: string | null },
 ): Promise<ProjectMemberDto> {
+  await assertWorkspaceWritable(workspaceId);
   const result = await prisma.$transaction(async (tx) => {
     const access = await assertCanManageProjectMembers(workspaceId, projectId, actorUserId, tx);
 
@@ -353,6 +355,7 @@ export async function updateProjectMember(
   input: { role: 'MANAGER' | 'CONTRIBUTOR' | 'VIEWER' },
   options?: { requestId?: string | null },
 ): Promise<ProjectMemberDto> {
+  await assertWorkspaceWritable(workspaceId);
   const result = await prisma.$transaction(async (tx) => {
     const access = await assertCanManageProjectMembers(workspaceId, projectId, actorUserId, tx);
 
@@ -497,6 +500,7 @@ export async function removeProjectMember(
   actorUserId: string,
   options?: { requestId?: string | null },
 ): Promise<void> {
+  await assertWorkspaceWritable(workspaceId);
   const removedUserId = await prisma.$transaction(async (tx) => {
     const access = await assertCanManageProjectMembers(workspaceId, projectId, actorUserId, tx);
 

@@ -14,6 +14,8 @@ import { handleAttachmentPendingCleanup } from './jobs/handlers/attachment-clean
 import { handleNotificationEmailSend } from './jobs/handlers/notification-email-send.handler.js';
 import { handleDueDateReminderDispatch } from './jobs/handlers/due-date-reminder-dispatch.handler.js';
 import { handleTaskRecurrenceDispatch } from './jobs/handlers/task-recurrence-dispatch.handler.js';
+import { handleWorkspaceExportGenerate } from './jobs/handlers/workspace-export-generate.handler.js';
+import { handleWorkspaceDeletionFinalize } from './jobs/handlers/workspace-deletion-finalize.handler.js';
 import { createOutboxEvent } from './services/outbox.service.js';
 
 async function main(): Promise<void> {
@@ -50,6 +52,12 @@ async function main(): Promise<void> {
       }
       if (job.name === 'task-recurrence-dispatch') {
         return handleTaskRecurrenceDispatch(job.data);
+      }
+      if (job.name === 'workspace-export-generate') {
+        return handleWorkspaceExportGenerate(job.data);
+      }
+      if (job.name === 'workspace-deletion-finalize') {
+        return handleWorkspaceDeletionFinalize(job.data);
       }
       throw new Error(`Unknown maintenance job: ${job.name}`);
     },

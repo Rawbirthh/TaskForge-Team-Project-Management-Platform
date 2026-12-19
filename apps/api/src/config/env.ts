@@ -137,6 +137,13 @@ export const envSchema = z
       .default(60_000),
     REMINDER_DISPATCH_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(100),
     REMINDER_DEFAULT_HOUR_LOCAL: z.coerce.number().int().min(0).max(23).default(9),
+
+    // Feature 40: workspace exports / lifecycle
+    WORKSPACE_EXPORT_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    WORKSPACE_EXPORT_ARTIFACT_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+    WORKSPACE_EXPORT_MAX_PER_HOUR: z.coerce.number().int().min(1).max(100).default(5),
+    WORKSPACE_DELETION_DELAY_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+    WORKSPACE_EXPORT_LOCAL_ROOT: z.string().min(1).default('.data/workspace-exports'),
   })
   .superRefine((value, ctx) => {
     if (

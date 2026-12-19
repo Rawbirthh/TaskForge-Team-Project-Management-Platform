@@ -82,6 +82,14 @@ export function canTransferOwnership(role: WorkspaceRole): boolean {
   return role === 'OWNER';
 }
 
+export function canManageWorkspaceLifecycle(role: WorkspaceRole): boolean {
+  return role === 'OWNER';
+}
+
+export function canRequestWorkspaceExport(role: WorkspaceRole): boolean {
+  return role === 'OWNER';
+}
+
 // Feature 10: project creation/management is limited to owners and admins until
 // Feature 11 introduces project-level roles.
 export function canCreateProject(role: WorkspaceRole): boolean {

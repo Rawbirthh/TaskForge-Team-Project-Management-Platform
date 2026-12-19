@@ -3,6 +3,7 @@ import { AppError } from '../errors/app-error.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { getActiveMembership } from './membership.service.js';
 import { canManageProject, canReadProjectAccess } from '../policies/workspace.policy.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import type {
   CreateProjectFromTemplateInput,
   CreateProjectTemplateInput,
@@ -367,6 +368,7 @@ export async function createProjectTemplate(
   input: CreateProjectTemplateInput,
 ): Promise<ProjectTemplateDetailDto> {
   await assertWorkspaceOwnerAdmin(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
 
   try {
     const created = await prisma.$transaction(async (tx) => {
@@ -407,6 +409,7 @@ export async function createTemplateFromProject(
   input: CreateTemplateFromProjectInput,
 ): Promise<ProjectTemplateDetailDto> {
   const membership = await assertWorkspaceOwnerAdmin(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
 
   const sourceProject = await prisma.project.findFirst({
     where: { id: input.sourceProjectId, workspaceId },
@@ -559,6 +562,7 @@ export async function updateProjectTemplate(
   input: UpdateProjectTemplateInput,
 ): Promise<ProjectTemplateDetailDto> {
   await assertWorkspaceOwnerAdmin(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   const existing = await prisma.projectTemplate.findFirst({
     where: { id: templateId, workspaceId },
     select: { id: true },
@@ -613,6 +617,7 @@ export async function archiveProjectTemplate(
   actorUserId: string,
 ): Promise<ProjectTemplateDetailDto> {
   await assertWorkspaceOwnerAdmin(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   const existing = await prisma.projectTemplate.findFirst({
     where: { id: templateId, workspaceId },
     select: { id: true, archivedAt: true },
@@ -634,6 +639,7 @@ export async function restoreProjectTemplate(
   actorUserId: string,
 ): Promise<ProjectTemplateDetailDto> {
   await assertWorkspaceOwnerAdmin(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   const existing = await prisma.projectTemplate.findFirst({
     where: { id: templateId, workspaceId },
     select: { id: true, archivedAt: true },
@@ -689,6 +695,7 @@ export async function createProjectFromTemplate(
   input: CreateProjectFromTemplateInput,
 ): Promise<ProjectWithAccessDto> {
   const membership = await assertWorkspaceOwnerAdmin(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
 
   const template = await prisma.projectTemplate.findFirst({
     where: { id: input.templateId, workspaceId },

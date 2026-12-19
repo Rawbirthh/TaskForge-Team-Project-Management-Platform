@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import { getActiveMembership } from './membership.service.js';
 import { canReadProjectAccess, canWriteTaskAccess } from '../policies/workspace.policy.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import type {
   CreateTaskChecklistItemInput,
   ReorderTaskChecklistItemsInput,
@@ -183,6 +184,7 @@ export async function createTaskChecklistItem(
     actorUserId,
     'write',
   );
+  await assertWorkspaceWritable(workspaceId);
 
   const existingCount = await prisma.taskChecklistItem.count({
     where: { workspaceId, projectId, taskId: task.id },
@@ -223,6 +225,7 @@ export async function updateTaskChecklistItem(
   input: UpdateTaskChecklistItemInput,
 ): Promise<TaskChecklistDto> {
   await resolveTaskForChecklist(workspaceId, projectId, taskId, actorUserId, 'write');
+  await assertWorkspaceWritable(workspaceId);
 
   const existing = await prisma.taskChecklistItem.findFirst({
     where: { id: itemId, workspaceId, projectId, taskId },
@@ -265,6 +268,7 @@ export async function reorderTaskChecklistItems(
   input: ReorderTaskChecklistItemsInput,
 ): Promise<TaskChecklistDto> {
   await resolveTaskForChecklist(workspaceId, projectId, taskId, actorUserId, 'write');
+  await assertWorkspaceWritable(workspaceId);
 
   const items = await prisma.taskChecklistItem.findMany({
     where: { workspaceId, projectId, taskId },
@@ -302,6 +306,7 @@ export async function deleteTaskChecklistItem(
   actorUserId: string,
 ): Promise<TaskChecklistDto> {
   await resolveTaskForChecklist(workspaceId, projectId, taskId, actorUserId, 'write');
+  await assertWorkspaceWritable(workspaceId);
 
   const existing = await prisma.taskChecklistItem.findFirst({
     where: { id: itemId, workspaceId, projectId, taskId },

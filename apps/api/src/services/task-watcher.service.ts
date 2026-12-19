@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import { resolveProjectAccess } from './project-access.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import type { TaskWatcherListQueryInput } from '../schemas/task-watcher.schemas.js';
 
 export interface TaskWatcherDto {
@@ -107,6 +108,7 @@ export async function watchTask(
   actorUserId: string,
 ): Promise<TaskWatchStateResult> {
   await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   const task = await findTaskInProject(taskId, projectId, workspaceId);
 
   try {
@@ -143,6 +145,7 @@ export async function unwatchTask(
   actorUserId: string,
 ): Promise<TaskWatchStateResult> {
   await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   const task = await findTaskInProject(taskId, projectId, workspaceId);
 
   await prisma.taskWatcher.deleteMany({

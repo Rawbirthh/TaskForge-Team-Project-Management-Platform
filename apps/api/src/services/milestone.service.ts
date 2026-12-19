@@ -8,6 +8,7 @@ import {
   type ProjectAccessContext,
 } from './project-access.js';
 import { canManageProjectAccess } from '../policies/workspace.policy.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import type {
   CreateMilestoneInput,
   MilestoneListQueryInput,
@@ -255,6 +256,7 @@ export async function createMilestone(
   input: CreateMilestoneInput,
 ): Promise<MilestoneDto> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertCanManage(access);
   const referenceDate = await getReferenceDate(actorUserId);
 
@@ -285,6 +287,7 @@ export async function updateMilestone(
   input: UpdateMilestoneInput,
 ): Promise<MilestoneDto> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertCanManage(access);
   await getMilestoneRowOrThrow(workspaceId, projectId, milestoneId);
   const referenceDate = await getReferenceDate(actorUserId);
@@ -324,6 +327,7 @@ async function transitionMilestone(
   action: 'complete' | 'archive' | 'reopen',
 ): Promise<MilestoneDto> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertCanManage(access);
   const current = await getMilestoneRowOrThrow(workspaceId, projectId, milestoneId);
   const referenceDate = await getReferenceDate(actorUserId);

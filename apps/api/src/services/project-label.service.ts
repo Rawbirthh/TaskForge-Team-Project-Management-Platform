@@ -12,6 +12,7 @@ import type {
   ProjectLabelListQueryInput,
   UpdateProjectLabelInput,
 } from '../schemas/project-label.schemas.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 
 const MAX_LABELS_PER_PROJECT = 50;
 
@@ -153,6 +154,7 @@ export async function createProjectLabel(
   input: CreateProjectLabelInput,
 ): Promise<ProjectLabelDto> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   assertCanManage(access);
 
@@ -196,6 +198,7 @@ export async function updateProjectLabel(
   input: UpdateProjectLabelInput,
 ): Promise<ProjectLabelDto> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   assertCanManage(access);
 
@@ -233,6 +236,7 @@ export async function deleteProjectLabel(
   actorUserId: string,
 ): Promise<void> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   assertCanManage(access);
 

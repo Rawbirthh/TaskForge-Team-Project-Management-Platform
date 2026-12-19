@@ -54,6 +54,7 @@ export interface StorageProvider {
     source: NodeJS.ReadableStream,
     expectedSizeBytes: number,
   ): Promise<{ sizeBytes: number }>;
+  putObject(objectKey: string, content: Buffer | string): Promise<{ sizeBytes: number }>;
   readObject(objectKey: string): Promise<NodeJS.ReadableStream>;
 }
 
@@ -270,6 +271,16 @@ export class LocalStorageProvider implements StorageProvider {
       await fs.rm(tmp, { force: true }).catch(() => undefined);
       throw err;
     }
+  }
+
+  async putObject(objectKey: string, content: Buffer | string): Promise<{ sizeBytes: number }> {
+    const full = safeJoin(this.root, objectKey);
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    const tmp = `${full}.tmp-${randomBytes(6).toString('hex')}`;
+    const buf = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
+    await fs.writeFile(tmp, buf);
+    await fs.rename(tmp, full);
+    return { sizeBytes: buf.length };
   }
 
   async readObject(objectKey: string): Promise<NodeJS.ReadableStream> {

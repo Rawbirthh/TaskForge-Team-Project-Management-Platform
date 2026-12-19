@@ -7,6 +7,8 @@ export const outboxEventTypeSchema = z.enum([
   'TASK_DUE_REMINDER_DISPATCH',
   'NOTIFICATION_EMAIL_SEND',
   'TASK_RECURRENCE_DISPATCH',
+  'WORKSPACE_EXPORT_GENERATE',
+  'WORKSPACE_DELETION_FINALIZE',
 ]);
 
 export type OutboxEventTypeValue = z.infer<typeof outboxEventTypeSchema>;
@@ -55,6 +57,30 @@ export const taskRecurrenceDispatchPayloadSchema = z.object({
 
 export type TaskRecurrenceDispatchPayload = z.infer<typeof taskRecurrenceDispatchPayloadSchema>;
 
+export const workspaceExportGeneratePayloadSchema = z
+  .object({
+    v: z.literal(1),
+    exportId: z.string().cuid(),
+    workspaceId: z.string().cuid(),
+    requestedByUserId: z.string().cuid(),
+  })
+  .strict();
+
+export type WorkspaceExportGeneratePayload = z.infer<typeof workspaceExportGeneratePayloadSchema>;
+
+export const workspaceDeletionFinalizePayloadSchema = z
+  .object({
+    v: z.literal(1),
+    workspaceId: z.string().cuid(),
+    scheduledFor: z.string().datetime(),
+    trigger: z.enum(['SCHEDULED', 'MANUAL']),
+  })
+  .strict();
+
+export type WorkspaceDeletionFinalizePayload = z.infer<
+  typeof workspaceDeletionFinalizePayloadSchema
+>;
+
 export const notificationEmailTemplateDataSchema = z
   .object({
     taskKey: z.string().max(32).optional(),
@@ -90,6 +116,8 @@ export const outboxPayloadByType = {
   TASK_DUE_REMINDER_DISPATCH: taskDueReminderDispatchPayloadSchema,
   NOTIFICATION_EMAIL_SEND: notificationEmailSendPayloadSchema,
   TASK_RECURRENCE_DISPATCH: taskRecurrenceDispatchPayloadSchema,
+  WORKSPACE_EXPORT_GENERATE: workspaceExportGeneratePayloadSchema,
+  WORKSPACE_DELETION_FINALIZE: workspaceDeletionFinalizePayloadSchema,
 } as const;
 
 export function parseOutboxPayload(type: OutboxEventTypeValue, payload: unknown) {

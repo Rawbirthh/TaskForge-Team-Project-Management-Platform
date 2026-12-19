@@ -12,6 +12,7 @@ import { canWriteTaskAccess } from '../policies/workspace.policy.js';
 import { scheduleTaskDueDateReminders } from './task-reminder.service.js';
 import { publishTaskChanged } from '../realtime/task-realtime.publisher.js';
 import { createNotificationsForRecipients } from './notification.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 
 type Db = Prisma.TransactionClient | typeof prisma;
 type Frequency = 'DAILY' | 'WEEKLY' | 'MONTHLY';
@@ -312,6 +313,7 @@ function assertWriteAccess(access: {
 
 async function ensureProjectWritable(workspaceId: string, projectId: string, actorUserId: string) {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   assertWriteAccess(access);
   return access;

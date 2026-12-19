@@ -4,6 +4,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { verifyPassword } from '../lib/password.js';
 import { getActiveMembership } from './membership.service.js';
 import { recordWorkspaceAuditEvent } from './audit-log.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import {
   canChangeSlug,
   canManageWorkspaceSettings,
@@ -235,6 +236,7 @@ export async function updateWorkspaceSettings(
 ): Promise<WorkspaceSummary> {
   // Early check so unauthorized/non-member requests do not take a row lock.
   const actor = await getActiveMembership(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   if (!canManageWorkspaceSettings(actor.role)) {
     throw new AppError(403, 'FORBIDDEN', 'Forbidden');
   }
@@ -336,6 +338,7 @@ export async function transferOwnership(
   options?: { requestId?: string | null },
 ): Promise<TransferOwnershipResult> {
   const actor = await getActiveMembership(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   if (!canTransferOwnership(actor.role)) {
     throw new AppError(403, 'FORBIDDEN', 'Forbidden');
   }

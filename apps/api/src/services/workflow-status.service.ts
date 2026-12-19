@@ -3,6 +3,7 @@ import { AppError } from '../errors/app-error.js';
 import { Prisma, type WorkflowStatusCategory } from '../generated/prisma/client.js';
 import { getActiveMembership } from './membership.service.js';
 import { canManageWorkflowStatuses, canReadProjectAccess } from '../policies/workspace.policy.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import type {
   CreateWorkflowStatusInput,
   DeleteWorkflowStatusInput,
@@ -265,6 +266,7 @@ export async function createWorkflowStatus(
   input: CreateWorkflowStatusInput,
 ): Promise<{ status: WorkflowStatusDto }> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   if (access.projectStatus === 'ARCHIVED') {
     throw new AppError(409, 'PROJECT_ARCHIVED', 'Archived projects cannot be edited');
   }
@@ -315,6 +317,7 @@ export async function updateWorkflowStatus(
   input: UpdateWorkflowStatusInput,
 ): Promise<{ status: WorkflowStatusDto }> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   if (access.projectStatus === 'ARCHIVED') {
     throw new AppError(409, 'PROJECT_ARCHIVED', 'Archived projects cannot be edited');
   }
@@ -384,6 +387,7 @@ export async function reorderWorkflowStatuses(
   input: ReorderWorkflowStatusesInput,
 ): Promise<WorkflowStatusListResult> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   if (access.projectStatus === 'ARCHIVED') {
     throw new AppError(409, 'PROJECT_ARCHIVED', 'Archived projects cannot be edited');
   }
@@ -445,6 +449,7 @@ export async function deleteWorkflowStatus(
   input: DeleteWorkflowStatusInput,
 ): Promise<void> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   if (access.projectStatus === 'ARCHIVED') {
     throw new AppError(409, 'PROJECT_ARCHIVED', 'Archived projects cannot be edited');
   }

@@ -23,6 +23,7 @@ import type {
 import type { BoardQueryInput } from '../schemas/board.schemas.js';
 import { ensureWorkflowStatusDefaults } from './workflow-status.service.js';
 import { recordTaskActivities, recordTaskActivity } from './task-activity.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import { scheduleTaskDueDateReminders } from './task-reminder.service.js';
 import { assertAssignableMilestone } from './milestone.service.js';
 import {
@@ -731,6 +732,7 @@ export async function createTask(
   input: CreateTaskInput,
 ): Promise<TaskResult> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   assertWriteAccess(access);
   assertDateOrder(input.startDate ?? null, input.dueDate ?? null);
@@ -881,6 +883,7 @@ export async function updateTask(
   input: UpdateTaskInput,
 ): Promise<TaskResult> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   assertWriteAccess(access);
 

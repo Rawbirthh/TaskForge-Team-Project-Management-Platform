@@ -9,6 +9,7 @@ import type {
   UpdateTaskCommentInput,
 } from '../schemas/task-comment.schemas.js';
 import { recordTaskActivity } from './task-activity.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import { publishCommentChanged } from '../realtime/comment-realtime.publisher.js';
 import { createNotificationsForRecipients } from './notification.service.js';
 
@@ -294,6 +295,7 @@ export async function createTaskComment(
   input: CreateTaskCommentInput,
 ) {
   const { access, canWrite, canManage } = await getAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   if (!canWrite)
     throw new AppError(403, 'FORBIDDEN', 'You do not have permission to comment on this task');
@@ -372,6 +374,7 @@ export async function updateTaskComment(
   input: UpdateTaskCommentInput,
 ) {
   const { access, canWrite, canManage } = await getAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   if (!canWrite)
     throw new AppError(403, 'FORBIDDEN', 'You do not have permission to edit this comment');
@@ -447,6 +450,7 @@ export async function deleteTaskComment(
   actorUserId: string,
 ) {
   const { access, canWrite, canManage } = await getAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
 
   const task = await assertTaskInProject(workspaceId, projectId, taskId);
@@ -523,6 +527,7 @@ export async function addTaskCommentReaction(
   emoji: ReactionEmoji,
 ) {
   const { access, canWrite } = await getAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   if (!canWrite)
     throw new AppError(403, 'FORBIDDEN', 'You do not have permission to react to this comment');
@@ -560,6 +565,7 @@ export async function removeTaskCommentReaction(
   emoji: ReactionEmoji,
 ) {
   const { access, canWrite } = await getAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   if (!canWrite)
     throw new AppError(403, 'FORBIDDEN', 'You do not have permission to react to this comment');

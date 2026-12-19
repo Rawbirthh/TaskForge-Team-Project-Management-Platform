@@ -10,6 +10,7 @@ import { canManageMembers, canInviteRole } from '../policies/workspace.policy.js
 import { createNotificationsForRecipients } from './notification.service.js';
 import { createOutboxEvent } from './outbox.service.js';
 import { maskEmail, recordWorkspaceAuditEvent } from './audit-log.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import type {
   CreateInvitationInput,
   InvitationListQueryInput,
@@ -74,6 +75,7 @@ export async function createInvitation(
   input: CreateInvitationInput,
   options?: { requestId?: string | null },
 ): Promise<InvitationSummary> {
+  await assertWorkspaceWritable(workspaceId);
   const actor = await getActiveMembership(workspaceId, actorUserId);
   if (!canManageMembers(actor.role)) {
     throw new AppError(403, 'FORBIDDEN', 'Forbidden');
@@ -265,6 +267,7 @@ export async function resendInvitation(
   invitationId: string,
   options?: { requestId?: string | null },
 ): Promise<InvitationSummary> {
+  await assertWorkspaceWritable(workspaceId);
   const actor = await getActiveMembership(workspaceId, actorUserId);
   if (!canManageMembers(actor.role)) {
     throw new AppError(403, 'FORBIDDEN', 'Forbidden');
@@ -374,6 +377,7 @@ export async function revokeInvitation(
   invitationId: string,
   options?: { requestId?: string | null },
 ): Promise<void> {
+  await assertWorkspaceWritable(workspaceId);
   const actor = await getActiveMembership(workspaceId, actorUserId);
   if (!canManageMembers(actor.role)) {
     throw new AppError(403, 'FORBIDDEN', 'Forbidden');

@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import { Prisma, type ProjectStatus, type ProjectVisibility } from '../generated/prisma/client.js';
 import { getActiveMembership } from './membership.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import { buildAccessibleProjectsWhere } from './project-access.js';
 import { defaultWorkflowStatuses } from './workflow-status.service.js';
 import {
@@ -222,6 +223,7 @@ export async function createProject(
   if (!canManageProject(workspaceMembership.role)) {
     throw new AppError(403, 'FORBIDDEN', 'Forbidden');
   }
+  await assertWorkspaceWritable(workspaceId);
 
   const data: Prisma.ProjectUncheckedCreateInput = {
     workspaceId,
@@ -370,6 +372,7 @@ export async function updateProject(
   input: UpdateProjectInput,
 ): Promise<ProjectWithAccess> {
   const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   const current = await getProjectRow(workspaceId, projectId);
 
   const membershipRow = await prisma.projectMembership.findUnique({
@@ -470,6 +473,7 @@ export async function archiveProject(
   projectId: string,
 ): Promise<ProjectWithAccess> {
   const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   const current = await getProjectRow(workspaceId, projectId);
 
   const membershipRow = await prisma.projectMembership.findUnique({
@@ -533,6 +537,7 @@ export async function restoreProject(
   projectId: string,
 ): Promise<ProjectWithAccess> {
   const workspaceMembership = await getActiveMembership(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   const current = await getProjectRow(workspaceId, projectId);
 
   const membershipRow = await prisma.projectMembership.findUnique({

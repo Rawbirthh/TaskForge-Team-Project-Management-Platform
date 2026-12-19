@@ -8,6 +8,16 @@ import {
   updateWorkspace,
 } from '@/features/workspaces/workspace-api';
 import { listMembers } from '@/features/workspaces/membership-api';
+import {
+  archiveWorkspace,
+  cancelWorkspaceDeletion,
+  createWorkspaceExportDownload,
+  getWorkspaceLifecycle,
+  listWorkspaceExports,
+  requestWorkspaceDeletion,
+  requestWorkspaceExport,
+  unarchiveWorkspace,
+} from '@/features/workspaces/workspace-lifecycle-api';
 import { ApiError } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -63,7 +73,7 @@ export function WorkspaceSettingsPage() {
 
   const workspaceQuery = useQuery({
     queryKey: ['workspace', workspaceId],
-    queryFn: () => getWorkspace(workspaceId!),
+    queryFn: () => getWorkspace(workspaceId ?? ''),
     enabled: Boolean(workspaceId),
   });
 
@@ -72,7 +82,7 @@ export function WorkspaceSettingsPage() {
     queryFn: () => {
       const filters: Parameters<typeof listMembers>[3] = {};
       if (transferSearch) filters.q = transferSearch;
-      return listMembers(workspaceId!, 1, 50, filters);
+      return listMembers(workspaceId ?? '', 1, 50, filters);
     },
     enabled: Boolean(workspaceId) && transferOpen,
     // Keep the previous results while a new search loads so the dialog height
@@ -84,6 +94,23 @@ export function WorkspaceSettingsPage() {
   const currentRole = workspaceQuery.data?.membership.role;
   const isOwner = currentRole === 'OWNER';
   const canManage = currentRole === 'OWNER' || currentRole === 'ADMIN';
+
+  const lifecycleQuery = useQuery({
+    queryKey: ['workspace-lifecycle', workspaceId],
+    queryFn: () => getWorkspaceLifecycle(workspaceId ?? ''),
+    enabled: Boolean(workspaceId),
+  });
+  const exportsQuery = useQuery({
+    queryKey: ['workspace-exports', workspaceId],
+    queryFn: () => listWorkspaceExports(workspaceId ?? '', 1, 10),
+    enabled: Boolean(workspaceId) && isOwner,
+  });
+
+  const [lifecycleBusy, setLifecycleBusy] = useState<string | null>(null);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteSlug, setDeleteSlug] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!workspace) return;
@@ -127,7 +154,7 @@ export function WorkspaceSettingsPage() {
     setSettingsError(null);
     setIsSaving(true);
     try {
-      await updateWorkspace(workspaceId!, {
+      await updateWorkspace(workspaceId ?? '', {
         name,
         ...(isOwner ? { slug } : {}),
         description: description.trim() ? description : null,
@@ -159,7 +186,7 @@ export function WorkspaceSettingsPage() {
     setTransferError(null);
     setIsTransferring(true);
     try {
-      await transferOwnership(workspaceId!, {
+      await transferOwnership(workspaceId ?? '', {
         targetMembershipId,
         currentPassword,
       });
@@ -184,6 +211,25 @@ export function WorkspaceSettingsPage() {
     transferMembersQuery.data?.items.filter(
       (item) => item.membership.status === 'ACTIVE' && item.membership.role !== 'OWNER',
     ) ?? [];
+
+  async function runLifecycleAction(name: string, fn: () => Promise<unknown>) {
+    setLifecycleError(null);
+    setLifecycleBusy(name);
+    try {
+      await fn();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['workspace-lifecycle', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['workspace-exports', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] }),
+      ]);
+    } catch (error) {
+      const message = errorMessage(error, 'Workspace lifecycle action failed.');
+      setLifecycleError(message);
+      toast.error(message);
+    } finally {
+      setLifecycleBusy(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -289,6 +335,185 @@ export function WorkspaceSettingsPage() {
           </dl>
         </CardContent>
       </Card>
+
+      {isOwner ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Workspace lifecycle</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {lifecycleQuery.isLoading ? (
+              <p className="text-sm text-muted">Loading lifecycle…</p>
+            ) : null}
+            {lifecycleQuery.data ? (
+              <div className="space-y-2 text-sm">
+                <p>
+                  <span className="font-medium text-ink">Status:</span>{' '}
+                  {lifecycleQuery.data.lifecycle.status}
+                </p>
+                {lifecycleQuery.data.lifecycle.deletionScheduledFor ? (
+                  <p className="text-danger">
+                    Deletion scheduled for{' '}
+                    {new Date(lifecycleQuery.data.lifecycle.deletionScheduledFor).toLocaleString()}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {lifecycleError ? (
+              <p className="text-sm text-danger" role="alert">
+                {lifecycleError}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                disabled={lifecycleBusy !== null}
+                isLoading={lifecycleBusy === 'archive'}
+                onClick={() =>
+                  void runLifecycleAction('archive', async () => {
+                    await archiveWorkspace(workspaceId ?? '');
+                    toast.success('Workspace archived.');
+                  })
+                }
+              >
+                Archive
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={lifecycleBusy !== null}
+                isLoading={lifecycleBusy === 'unarchive'}
+                onClick={() =>
+                  void runLifecycleAction('unarchive', async () => {
+                    await unarchiveWorkspace(workspaceId ?? '');
+                    toast.success('Workspace unarchived.');
+                  })
+                }
+              >
+                Unarchive
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={lifecycleBusy !== null}
+                isLoading={lifecycleBusy === 'export'}
+                onClick={() =>
+                  void runLifecycleAction('export', async () => {
+                    await requestWorkspaceExport(workspaceId ?? '');
+                    toast.success('Export requested.');
+                  })
+                }
+              >
+                Request export
+              </Button>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-ink">Exports</p>
+              {exportsQuery.data?.items?.length ? (
+                <ul className="space-y-2 text-sm">
+                  {exportsQuery.data.items.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-line px-3 py-2"
+                    >
+                      <span>
+                        {new Date(item.requestedAt).toLocaleString()} — {item.status}
+                      </span>
+                      {item.downloadAvailable ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={lifecycleBusy !== null}
+                          onClick={() =>
+                            void runLifecycleAction(`download:${item.id}`, async () => {
+                              const dl = await createWorkspaceExportDownload(
+                                workspaceId ?? '',
+                                item.id,
+                              );
+                              window.open(dl.downloadUrlPath, '_blank', 'noopener,noreferrer');
+                            })
+                          }
+                        >
+                          Download
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">No exports yet.</p>
+              )}
+            </div>
+
+            <div className="space-y-3 rounded border border-danger/30 p-3">
+              <p className="text-sm font-medium text-danger">Danger zone: delete workspace</p>
+              <p className="text-sm text-muted">
+                Requires password + workspace slug. Deletion is scheduled after the recovery window.
+              </p>
+              <Input
+                placeholder="Current password"
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+              />
+              <Input
+                placeholder={`Type workspace slug (${workspace.slug})`}
+                value={deleteSlug}
+                onChange={(e) => setDeleteSlug(e.target.value)}
+              />
+              <label className="flex items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  checked={deleteConfirm}
+                  onChange={(e) => setDeleteConfirm(e.target.checked)}
+                />
+                I understand this schedules permanent deletion.
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="danger"
+                  disabled={lifecycleBusy !== null || !deleteConfirm}
+                  isLoading={lifecycleBusy === 'delete-request'}
+                  onClick={() =>
+                    void runLifecycleAction('delete-request', async () => {
+                      await requestWorkspaceDeletion(workspaceId ?? '', {
+                        currentPassword: deletePassword,
+                        workspaceSlug: deleteSlug,
+                        confirm: true,
+                      });
+                      setDeletePassword('');
+                      setDeleteSlug('');
+                      setDeleteConfirm(false);
+                      toast.success('Workspace deletion scheduled.');
+                    })
+                  }
+                >
+                  Request deletion
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={lifecycleBusy !== null || !deleteConfirm}
+                  isLoading={lifecycleBusy === 'delete-cancel'}
+                  onClick={() =>
+                    void runLifecycleAction('delete-cancel', async () => {
+                      await cancelWorkspaceDeletion(workspaceId ?? '', {
+                        currentPassword: deletePassword,
+                        workspaceSlug: deleteSlug,
+                        confirm: true,
+                      });
+                      setDeletePassword('');
+                      setDeleteSlug('');
+                      setDeleteConfirm(false);
+                      toast.success('Workspace deletion cancelled.');
+                    })
+                  }
+                >
+                  Cancel deletion
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {isOwner ? (
         <Card>

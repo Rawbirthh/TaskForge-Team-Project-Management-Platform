@@ -8,6 +8,7 @@ import {
   type ProjectAccessContext,
 } from './project-access.js';
 import { recordTaskActivity } from './task-activity.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import type {
   CreateTaskDependencyInput,
   TaskDependencyListQueryInput,
@@ -258,6 +259,7 @@ export async function createTaskDependency(
   input: CreateTaskDependencyInput,
 ): Promise<{ dependency: TaskDependencyDto }> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   assertWriteAccess(access);
 
@@ -373,6 +375,7 @@ export async function deleteTaskDependency(
   actorUserId: string,
 ): Promise<{ deleted: true; dependencyId: string }> {
   const access = await resolveProjectAccess(workspaceId, projectId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   assertProjectNotArchived(access);
   assertWriteAccess(access);
 

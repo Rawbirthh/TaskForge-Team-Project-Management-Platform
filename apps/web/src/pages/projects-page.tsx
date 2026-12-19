@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelectedWorkspace } from '@/features/workspaces/selected-workspace-context';
 import { getWorkspace } from '@/features/workspaces/workspace-api';
 import { listProjects } from '@/features/projects/project-api';
+import { getWorkspaceLifecycle } from '@/features/workspaces/workspace-lifecycle-api';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -69,8 +70,16 @@ export function ProjectsPage() {
     queryFn: () => getWorkspace(workspaceId!),
     enabled: Boolean(workspaceId),
   });
+  const lifecycleQuery = useQuery({
+    queryKey: ['workspace-lifecycle', workspaceId],
+    queryFn: () => getWorkspaceLifecycle(workspaceId!),
+    enabled: Boolean(workspaceId),
+  });
   const role = workspaceQuery.data?.membership.role;
   const canManage = role === 'OWNER' || role === 'ADMIN';
+  const workspaceReadOnly = lifecycleQuery.data
+    ? lifecycleQuery.data.lifecycle.status !== 'ACTIVE'
+    : false;
 
   if (!workspaceId) {
     return (
@@ -90,14 +99,29 @@ export function ProjectsPage() {
           <p className="mt-1 text-sm text-muted">Browse and manage projects in this workspace.</p>
         </div>
         {canManage ? (
-          <Link
-            to={`new?workspaceId=${encodeURIComponent(workspaceId)}`}
-            className={buttonVariants()}
-          >
-            New project
-          </Link>
+          workspaceReadOnly ? (
+            <Button disabled title="Workspace is archived or pending deletion">
+              New project
+            </Button>
+          ) : (
+            <Link
+              to={`new?workspaceId=${encodeURIComponent(workspaceId)}`}
+              className={buttonVariants()}
+            >
+              New project
+            </Link>
+          )
         ) : null}
       </div>
+      {workspaceReadOnly ? (
+        <div
+          className="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-ink"
+          role="status"
+        >
+          This workspace is {lifecycleQuery.data?.lifecycle.status?.toLowerCase().replace('_', ' ')}
+          . Changes are read-only.
+        </div>
+      ) : null}
 
       <Card>
         <CardHeader className="gap-3">

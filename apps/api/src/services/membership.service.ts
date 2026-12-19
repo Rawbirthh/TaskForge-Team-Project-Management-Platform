@@ -11,6 +11,7 @@ import {
 import { evictRealtimeUserFromWorkspace } from '../realtime/realtime-eviction.js';
 import { createNotificationsForRecipients } from './notification.service.js';
 import { recordWorkspaceAuditEvent } from './audit-log.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 
 export interface MembershipSummary {
   id: string;
@@ -135,6 +136,7 @@ export async function updateMember(
   input: UpdateMemberInput,
   options?: { requestId?: string | null },
 ): Promise<MembershipSummary> {
+  await assertWorkspaceWritable(workspaceId);
   const actor = await getActiveMembership(workspaceId, actorUserId);
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -300,6 +302,7 @@ export async function removeMember(
   membershipId: string,
   options?: { requestId?: string | null },
 ): Promise<void> {
+  await assertWorkspaceWritable(workspaceId);
   const actor = await getActiveMembership(workspaceId, actorUserId);
 
   const removedUserId = await prisma.$transaction(async (tx) => {

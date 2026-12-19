@@ -11,6 +11,7 @@ import type {
   TaskAttachmentListQueryInput,
 } from '../schemas/task-attachment.schemas.js';
 import { recordTaskActivity } from './task-activity.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 
 const attachmentSelect = {
   id: true,
@@ -188,6 +189,7 @@ export async function initTaskAttachmentUpload(
   input: InitAttachmentUploadInput,
 ) {
   const { access, task } = await resolveTaskForAccess(workspaceId, projectId, taskId, userId);
+  await assertWorkspaceWritable(workspaceId);
   if (!canWrite(access)) {
     throw new AppError(403, 'FORBIDDEN', 'You do not have permission to upload attachments');
   }
@@ -339,6 +341,7 @@ export async function confirmTaskAttachment(
     attachmentId,
     userId,
   );
+  await assertWorkspaceWritable(workspaceId);
   if (!canWrite(access)) {
     throw new AppError(403, 'FORBIDDEN', 'You do not have permission to confirm attachments');
   }
@@ -480,6 +483,7 @@ export async function deleteTaskAttachment(
     attachmentId,
     userId,
   );
+  await assertWorkspaceWritable(workspaceId);
   if (!canWrite(access)) {
     throw new AppError(403, 'FORBIDDEN', 'You do not have permission to delete attachments');
   }

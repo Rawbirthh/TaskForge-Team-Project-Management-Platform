@@ -2,6 +2,7 @@
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../errors/app-error.js';
 import { getActiveMembership } from './membership.service.js';
+import { assertWorkspaceWritable } from './workspace-lifecycle.service.js';
 import {
   savedViewListQuerySchema,
   taskListSavedConfigSchemaExport,
@@ -146,6 +147,7 @@ export async function createSavedView(
   input: CreateSavedViewInput,
 ): Promise<SavedViewDetailDto> {
   await requireWorkspaceMember(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   const name = input.name.trim();
   const normalizedName = normalizeName(name);
   const config = validateConfigForSurface(input.surface, input.config);
@@ -210,6 +212,7 @@ export async function updateSavedView(
   viewId: string,
   input: UpdateSavedViewInput,
 ): Promise<SavedViewDetailDto> {
+  await assertWorkspaceWritable(workspaceId);
   const existing = await getOwnedViewOrThrow(workspaceId, actorUserId, viewId);
   const data: Prisma.SavedViewUpdateInput = {};
   if (input.name !== undefined) {
@@ -256,6 +259,7 @@ export async function duplicateSavedView(
   actorUserId: string,
   viewId: string,
 ): Promise<SavedViewDetailDto> {
+  await assertWorkspaceWritable(workspaceId);
   const existing = await getOwnedViewOrThrow(workspaceId, actorUserId, viewId);
   return prisma.$transaction(async (tx) => {
     const rows = await tx.savedView.findMany({
@@ -307,6 +311,7 @@ export async function reorderSavedViews(
   input: ReorderSavedViewsInput,
 ) {
   await requireWorkspaceMember(workspaceId, actorUserId);
+  await assertWorkspaceWritable(workspaceId);
   const rows = await prisma.savedView.findMany({
     where: { workspaceId, ownerUserId: actorUserId, surface: input.surface },
     select: { id: true },
@@ -344,6 +349,7 @@ export async function reorderSavedViews(
 }
 
 export async function deleteSavedView(workspaceId: string, actorUserId: string, viewId: string) {
+  await assertWorkspaceWritable(workspaceId);
   const existing = await getOwnedViewOrThrow(workspaceId, actorUserId, viewId);
   await prisma.savedView.delete({ where: { id: existing.id } });
   return { deleted: true as const, viewId: existing.id };
